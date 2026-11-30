@@ -1513,13 +1513,13 @@ Core::hresult AppGatewayCommon::SpeechSynthesisSpeak(const Exchange::GatewayCont
             LOGINFO("GetAudioVolume AppGatewayCommon");
             auto delegate = GetDelegateSafe();
             if (!delegate) {
-                result = "0";
+                result.clear();
                 return Core::ERROR_UNAVAILABLE;
             }
 
             auto avOutputDelegate = delegate->getAvOutputDelegate();
             if (!avOutputDelegate) {
-                result = "0";
+                result.clear();
                 return Core::ERROR_UNAVAILABLE;
             }
 
@@ -1540,13 +1540,13 @@ Core::hresult AppGatewayCommon::SpeechSynthesisSpeak(const Exchange::GatewayCont
             LOGINFO("GetAudioMuted AppGatewayCommon");
             auto delegate = GetDelegateSafe();
             if (!delegate) {
-                result = "false";
+                result.clear();
                 return Core::ERROR_UNAVAILABLE;
             }
 
             auto avOutputDelegate = delegate->getAvOutputDelegate();
             if (!avOutputDelegate) {
-                result = "false";
+                result.clear();
                 return Core::ERROR_UNAVAILABLE;
             }
 
