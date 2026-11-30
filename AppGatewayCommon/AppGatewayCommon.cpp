@@ -216,6 +216,12 @@ namespace Plugin {
         { "device.audio", [](AppGatewayCommon* self, const Exchange::GatewayContext&, const std::string&, std::string& result) {
             return self->GetAudio(result);
         }},
+        { "audio.volume", [](AppGatewayCommon* self, const Exchange::GatewayContext&, const std::string&, std::string& result) {
+            return self->GetAudioVolume(result);
+        }},
+        { "audio.muted", [](AppGatewayCommon* self, const Exchange::GatewayContext&, const std::string&, std::string& result) {
+            return self->GetAudioMuted(result);
+        }},
         { "videooutput.resolution", [](AppGatewayCommon* self, const Exchange::GatewayContext&, const std::string&, std::string& result) {
             return self->GetVideoOutputResolution(result);
         }},
@@ -1500,6 +1506,42 @@ Core::hresult AppGatewayCommon::SpeechSynthesisSpeak(const Exchange::GatewayCont
             }
 
             return avOutputDelegate->GetDolbyAtmosExperience(result);
+        }
+
+        Core::hresult AppGatewayCommon::GetAudioVolume(string &result)
+        {
+            LOGINFO("GetAudioVolume AppGatewayCommon");
+            auto delegate = GetDelegateSafe();
+            if (!delegate) {
+                result = "0";
+                return Core::ERROR_UNAVAILABLE;
+            }
+
+            auto avOutputDelegate = delegate->getAvOutputDelegate();
+            if (!avOutputDelegate) {
+                result = "0";
+                return Core::ERROR_UNAVAILABLE;
+            }
+
+            return avOutputDelegate->GetVolume(result);
+        }
+
+        Core::hresult AppGatewayCommon::GetAudioMuted(string &result)
+        {
+            LOGINFO("GetAudioMuted AppGatewayCommon");
+            auto delegate = GetDelegateSafe();
+            if (!delegate) {
+                result = "false";
+                return Core::ERROR_UNAVAILABLE;
+            }
+
+            auto avOutputDelegate = delegate->getAvOutputDelegate();
+            if (!avOutputDelegate) {
+                result = "false";
+                return Core::ERROR_UNAVAILABLE;
+            }
+
+            return avOutputDelegate->GetMuted(result);
         }
 
         template <typename DelegateType, typename LifecycleType, typename Func, typename... Args>

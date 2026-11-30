@@ -28,6 +28,7 @@
 #undef private
 
 #include "ServiceMock.h"
+#include "AudioOutputMock.h"
 #include "MockEmitter.h"
 #include "MockTextToSpeech.h"
 #include "UserSettingMock.h"
@@ -228,6 +229,135 @@ TEST_F(NullDelegateEventsTest, AGC_L1_207_NullDelegate_HandleAppEventNotifier)
 
     EXPECT_EQ(Core::ERROR_GENERAL, rc);
     EXPECT_FALSE(status);
+}
+
+class AudioOutputEventsTest : public ::testing::Test {
+protected:
+    Core::Sink<AppGatewayCommon> plugin;
+    NiceMock<ServiceMock> service;
+    NiceMock<AudioOutputMock> mockAudioOutput;
+    Exchange::IAudioOutput::INotification* capturedAudioOutputNotification = nullptr;
+    std::mutex registrationMutex;
+    std::condition_variable registrationCv;
+    std::vector<MockEmitter*> heapEmitters;
+
+    bool WaitForAudioOutputRegistration(const string& event, MockEmitter* emitter)
+    {
+        std::unique_lock<std::mutex> lock(registrationMutex);
+        bool result = registrationCv.wait_for(lock, std::chrono::seconds(10), [this] {
+            return capturedAudioOutputNotification != nullptr;
+        });
+        lock.unlock();
+        return result && WaitForEventRegistration(plugin.GetDelegateSafe()->getAvOutputDelegate(), event, emitter);
+    }
+
+    void SetUp() override
+    {
+        ON_CALL(service, QueryInterfaceByCallsign(_, _))
+            .WillByDefault(Return(nullptr));
+
+        ON_CALL(service, QueryInterfaceByCallsign(Exchange::IAudioOutput::ID, ::testing::StrEq("org.rdk.AudioOutput")))
+            .WillByDefault(::testing::Invoke([this](uint32_t, const string&) -> void* {
+                mockAudioOutput.AddRef();
+                return static_cast<Exchange::IAudioOutput*>(&mockAudioOutput);
+            }));
+
+        EXPECT_CALL(service, AddRef()).Times(AnyNumber());
+        EXPECT_CALL(service, Release()).Times(AnyNumber()).WillRepeatedly(Return(Core::ERROR_NONE));
+
+        EXPECT_CALL(mockAudioOutput, Register(_)).Times(AnyNumber())
+            .WillRepeatedly(::testing::Invoke([this](Exchange::IAudioOutput::INotification* n) -> uint32_t {
+                {
+                    std::lock_guard<std::mutex> lock(registrationMutex);
+                    capturedAudioOutputNotification = n;
+                }
+                registrationCv.notify_all();
+                return Core::ERROR_NONE;
+            }));
+        EXPECT_CALL(mockAudioOutput, Unregister(_)).Times(AnyNumber()).WillRepeatedly(Return(Core::ERROR_NONE));
+        EXPECT_CALL(mockAudioOutput, AddRef()).Times(AnyNumber()).WillRepeatedly(Return(Core::ERROR_NONE));
+        EXPECT_CALL(mockAudioOutput, Release()).Times(AnyNumber()).WillRepeatedly(Return(Core::ERROR_NONE));
+
+        const string response = plugin.Initialize(&service);
+        ASSERT_TRUE(response.empty());
+    }
+
+    void TearDown() override
+    {
+        plugin.Deinitialize(&service);
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        for (auto* e : heapEmitters) {
+            testing::Mock::VerifyAndClearExpectations(e);
+            delete e;
+        }
+        heapEmitters.clear();
+    }
+};
+
+TEST_F(AudioOutputEventsTest, AGC_L1_226_AudioOutput_OnVolumeChanged_Dispatches)
+{
+    MockEmitter* emitter = new MockEmitter();
+    heapEmitters.push_back(emitter);
+    emitter->AddRef();
+
+    bool status = false;
+    plugin.HandleAppEventNotifier(emitter, "Audio.onVolumeChanged", true, status);
+    ASSERT_TRUE(WaitForAudioOutputRegistration("Audio.onVolumeChanged", emitter));
+
+    EXPECT_CALL(*emitter, Emit(::testing::HasSubstr("Audio.onVolumeChanged"), ::testing::HasSubstr("37"), _)).Times(::testing::AtLeast(1));
+    capturedAudioOutputNotification->OnVolumeLevelChanged("HDMI0", 37);
+    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+}
+
+TEST_F(AudioOutputEventsTest, AGC_L1_227_AudioOutput_OnMuteChanged_Dispatches)
+{
+    MockEmitter* emitter = new MockEmitter();
+    heapEmitters.push_back(emitter);
+    emitter->AddRef();
+
+    bool status = false;
+    plugin.HandleAppEventNotifier(emitter, "Audio.onMuteChanged", true, status);
+    ASSERT_TRUE(WaitForAudioOutputRegistration("Audio.onMuteChanged", emitter));
+
+    EXPECT_CALL(*emitter, Emit(::testing::HasSubstr("Audio.onMuteChanged"), ::testing::HasSubstr("true"), _)).Times(::testing::AtLeast(1));
+    capturedAudioOutputNotification->OnMuteStatusChanged("HDMI0", true);
+    std::this_thread::sleep_for(std::chrono::milliseconds(25));
+}
+
+TEST_F(AudioOutputEventsTest, AGC_L1_228_AudioVolume_Getter_UsesAudioOutput)
+{
+    const auto ctx = MakeContext();
+    string result;
+
+    EXPECT_CALL(mockAudioOutput, GetVolumeLevel(::testing::StrEq("HDMI0"), _, _, _))
+        .WillOnce(::testing::Invoke([](const string&, string& affectedAudioPort, int& volumeLevel, bool& success) -> uint32_t {
+            affectedAudioPort = "HDMI0";
+            volumeLevel = 42;
+            success = true;
+            return Core::ERROR_NONE;
+        }));
+
+    const auto rc = plugin.HandleAppGatewayRequest(ctx, "audio.volume", "{}", result);
+    EXPECT_EQ(Core::ERROR_NONE, rc);
+    EXPECT_EQ("42", result);
+}
+
+TEST_F(AudioOutputEventsTest, AGC_L1_229_AudioMuted_Getter_UsesAudioOutput)
+{
+    const auto ctx = MakeContext();
+    string result;
+
+    EXPECT_CALL(mockAudioOutput, GetMuted(::testing::StrEq("HDMI0"), _, _, _))
+        .WillOnce(::testing::Invoke([](const string&, string& affectedAudioPort, bool& muted, bool& success) -> uint32_t {
+            affectedAudioPort = "HDMI0";
+            muted = true;
+            success = true;
+            return Core::ERROR_NONE;
+        }));
+
+    const auto rc = plugin.HandleAppGatewayRequest(ctx, "audio.muted", "{}", result);
+    EXPECT_EQ(Core::ERROR_NONE, rc);
+    EXPECT_EQ("true", result);
 }
 
 /* ---------- TTS event subscription via HandleAppEventNotifier ---------- */
