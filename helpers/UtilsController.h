@@ -205,18 +205,33 @@ namespace Utils
         uint32_t result = Core::ERROR_ASYNC_FAILED;
         Core::Event event(false, true);
 
-    Core::IWorkerPool::Instance().Submit(Core::ProxyType<ThunderDispatcher>(Core::ProxyType<Job>::Create([&]()
-                                                           {
-                    auto interface = shell->QueryInterfaceByCallsign<PluginHost::IShell>(callsign);
-                    if (interface == nullptr) {
-                        result = Core::ERROR_UNAVAILABLE;
-                        std::cout << "no IShell for " << callsign << std::endl;
-                    } else {
-                        result = interface->Activate(PluginHost::IShell::reason::REQUESTED);
-                        std::cout << "IShell activate status " << result << " for " << callsign << std::endl;
-                        interface->Release();
-                    }
-                    event.SetEvent(); })));
+        auto work = [&]() {
+            auto interface = shell->QueryInterfaceByCallsign<PluginHost::IShell>(callsign);
+            if (interface == nullptr) {
+                result = Core::ERROR_UNAVAILABLE;
+                std::cout << "no IShell for " << callsign << std::endl;
+            } else {
+                result = interface->Activate(PluginHost::IShell::reason::REQUESTED);
+                std::cout << "IShell activate status " << result << " for " << callsign << std::endl;
+                interface->Release();
+            }
+            event.SetEvent();
+        };
+
+    #if defined(THUNDER_VERSION) && (THUNDER_VERSION <= 4)
+        // Thunder 4.4: IWorkerPool::Submit() takes Core::IDispatch, not Core::IDispatchType<void>
+        struct ActivateJob : public Core::IDispatch {
+            explicit ActivateJob(std::function<void()> fn) : _fn(std::move(fn)) {}
+            void Dispatch() override { _fn(); }
+        private:
+            std::function<void()> _fn;
+        };
+        Core::IWorkerPool::Instance().Submit(
+            Core::ProxyType<Core::IDispatch>(Core::ProxyType<ActivateJob>::Create(work)));
+    #else
+        const Core::ProxyType<ThunderDispatcher> job(Core::ProxyType<Job>::Create(work));
+        Core::IWorkerPool::Instance().Submit(job);
+    #endif
 
         event.Lock();
         return result;
