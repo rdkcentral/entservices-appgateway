@@ -72,7 +72,7 @@ public:
         auto* audioOutput = AcquireAudioOutputInterface();
         if (audioOutput == nullptr) {
             LOGERR("AvOutputDelegate: AudioOutput COM-RPC interface unavailable, returning false");
-            result = "false";
+            result.clear();
             return Core::ERROR_UNAVAILABLE;
         }
 
@@ -80,7 +80,7 @@ public:
         audioOutput->Release();
         if (rc != Core::ERROR_NONE) {
             LOGERR("AvOutputDelegate: AudioOutput::DolbyAtmosExperience failed rc=%u", rc);
-            result = "false";
+            result.clear();
             return Core::ERROR_GENERAL;
         }
 
@@ -93,7 +93,7 @@ public:
         auto* audioOutput = AcquireAudioOutputInterface();
         if (audioOutput == nullptr) {
             LOGERR("AvOutputDelegate: AudioOutput COM-RPC interface unavailable for GetVolume");
-            result = "0";
+            result.clear();
             return Core::ERROR_UNAVAILABLE;
         }
 
@@ -104,13 +104,13 @@ public:
         audioOutput->Release();
         if (rc != Core::ERROR_NONE) {
             LOGERR("AvOutputDelegate: AudioOutput::GetVolumeLevel failed rc=%u", rc);
-            result = "0";
+            result.clear();
             return Core::ERROR_GENERAL;
         }
 
         if (!success) {
             LOGERR("AvOutputDelegate: AudioOutput::GetVolumeLevel reported failure");
-            result = "0";
+            result.clear();
             return Core::ERROR_GENERAL;
         }
 
@@ -123,7 +123,7 @@ public:
         auto* audioOutput = AcquireAudioOutputInterface();
         if (audioOutput == nullptr) {
             LOGERR("AvOutputDelegate: AudioOutput COM-RPC interface unavailable for GetMuted");
-            result = "false";
+            result.clear();
             return Core::ERROR_UNAVAILABLE;
         }
 
@@ -134,13 +134,13 @@ public:
         audioOutput->Release();
         if (rc != Core::ERROR_NONE) {
             LOGERR("AvOutputDelegate: AudioOutput::GetMuted failed rc=%u", rc);
-            result = "false";
+            result.clear();
             return Core::ERROR_GENERAL;
         }
 
         if (!success) {
             LOGERR("AvOutputDelegate: AudioOutput::GetMuted reported failure");
-            result = "false";
+            result.clear();
             return Core::ERROR_GENERAL;
         }
 
