@@ -153,6 +153,12 @@ public:
             return Core::ERROR_GENERAL;
         }
 
+        if (!response.HasLabel(_T("success")) || !response.Get(_T("success")).Boolean()) {
+            LOGERR("AvOutputDelegate: AudioOutput.getMuted reported failure");
+            result = "false";
+            return Core::ERROR_GENERAL;
+        }
+
         bool muted = false;
         if (response.HasLabel(_T("muted"))) {
             muted = response.Get(_T("muted")).Boolean();
