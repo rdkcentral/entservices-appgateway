@@ -216,11 +216,11 @@ namespace Plugin {
         { "device.audio", [](AppGatewayCommon* self, const Exchange::GatewayContext&, const std::string&, std::string& result) {
             return self->GetAudio(result);
         }},
-        { "audio.volume", [](AppGatewayCommon* self, const Exchange::GatewayContext&, const std::string&, std::string& result) {
-            return self->GetAudioVolume(result);
+        { "audio.volume", [](AppGatewayCommon* self, const Exchange::GatewayContext&, const std::string& payload, std::string& result) {
+            return self->GetAudioVolume(payload, result);
         }},
-        { "audio.muted", [](AppGatewayCommon* self, const Exchange::GatewayContext&, const std::string&, std::string& result) {
-            return self->GetAudioMuted(result);
+        { "audio.muted", [](AppGatewayCommon* self, const Exchange::GatewayContext&, const std::string& payload, std::string& result) {
+            return self->GetAudioMuted(payload, result);
         }},
         { "videooutput.resolution", [](AppGatewayCommon* self, const Exchange::GatewayContext&, const std::string&, std::string& result) {
             return self->GetVideoOutputResolution(result);
@@ -1508,7 +1508,7 @@ Core::hresult AppGatewayCommon::SpeechSynthesisSpeak(const Exchange::GatewayCont
             return avOutputDelegate->GetDolbyAtmosExperience(result);
         }
 
-        Core::hresult AppGatewayCommon::GetAudioVolume(string &result)
+        Core::hresult AppGatewayCommon::GetAudioVolume(const string& payload, string &result)
         {
             LOGINFO("GetAudioVolume AppGatewayCommon");
             auto delegate = GetDelegateSafe();
@@ -1523,10 +1523,19 @@ Core::hresult AppGatewayCommon::SpeechSynthesisSpeak(const Exchange::GatewayCont
                 return Core::ERROR_UNAVAILABLE;
             }
 
-            return avOutputDelegate->GetVolume(result);
+            std::string audioPort;
+            Core::JSON::VariantContainer params;
+            if (params.FromString(payload) && params.HasLabel("audioPort")) {
+                const auto& port = params.Get("audioPort");
+                if (port.Content() == Core::JSON::Variant::type::STRING) {
+                    audioPort = port.String();
+                }
+            }
+
+            return avOutputDelegate->GetVolume(audioPort, result);
         }
 
-        Core::hresult AppGatewayCommon::GetAudioMuted(string &result)
+        Core::hresult AppGatewayCommon::GetAudioMuted(const string& payload, string &result)
         {
             LOGINFO("GetAudioMuted AppGatewayCommon");
             auto delegate = GetDelegateSafe();
@@ -1541,7 +1550,16 @@ Core::hresult AppGatewayCommon::SpeechSynthesisSpeak(const Exchange::GatewayCont
                 return Core::ERROR_UNAVAILABLE;
             }
 
-            return avOutputDelegate->GetMuted(result);
+            std::string audioPort;
+            Core::JSON::VariantContainer params;
+            if (params.FromString(payload) && params.HasLabel("audioPort")) {
+                const auto& port = params.Get("audioPort");
+                if (port.Content() == Core::JSON::Variant::type::STRING) {
+                    audioPort = port.String();
+                }
+            }
+
+            return avOutputDelegate->GetMuted(audioPort, result);
         }
 
         template <typename DelegateType, typename LifecycleType, typename Func, typename... Args>
