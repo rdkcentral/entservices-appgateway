@@ -346,7 +346,7 @@ private:
     std::unordered_map<std::string, Handler> _handlers;
 };
 
-class MockAudioOutput final : public Exchange::IAudioOutput {
+class MockAudioOutput : public Exchange::IAudioOutput {
 public:
     uint32_t AddRef() const override
     {
