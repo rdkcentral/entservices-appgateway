@@ -118,6 +118,12 @@ public:
             return Core::ERROR_GENERAL;
         }
 
+        if (!response.HasLabel(_T("success")) || !response.Get(_T("success")).Boolean()) {
+            LOGERR("AvOutputDelegate: AudioOutput.getVolumeLevel reported failure");
+            result = "0";
+            return Core::ERROR_GENERAL;
+        }
+
         if (response.HasLabel(_T("volumeLevel"))) {
             result = std::to_string(static_cast<int>(response.Get(_T("volumeLevel")).Number()));
         } else if (response.HasLabel(_T("volumelevel"))) {
