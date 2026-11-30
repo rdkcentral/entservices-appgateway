@@ -1709,8 +1709,9 @@ Core::hresult AppGatewayCommon::SpeechSynthesisSpeak(const Exchange::GatewayCont
 
         Core::hresult AppGatewayCommon::GetDeviceBrandName(string &result)
         {
-            if (!mDelegate) return Core::ERROR_UNAVAILABLE;
-            auto systemDelegate = mDelegate->getSystemDelegate();
+            auto delegate = GetDelegateSafe();
+            if (!delegate) return Core::ERROR_UNAVAILABLE;
+            auto systemDelegate = delegate->getSystemDelegate();
             if (!systemDelegate) return Core::ERROR_UNAVAILABLE;
             return systemDelegate->GetDeviceBrandName(result);
         }
