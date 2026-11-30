@@ -748,6 +748,13 @@ uint32_t Test_AppGatewayImplementation_FocusGate_Denied_NoForward()
         auto* service = new L0Test::ServiceMock(cfg, true);
         ConfigureImplOrFail(tr, impl, service, { BaseResolutionsPath(), overridePath });
 
+        auto* bootstrapHandler = static_cast<WPEFramework::Exchange::IAppGatewayRequestHandler*>(
+            service->QueryInterfaceByCallsign(
+                WPEFramework::Exchange::IAppGatewayRequestHandler::ID,
+                "org.rdk.AppGatewayCommon"));
+        if (bootstrapHandler != nullptr) {
+            bootstrapHandler->Release();
+        }
         auto* handler = service->GetRequestHandlerFake();
         ExpectTrue(tr, handler != nullptr, "RequestHandlerFake created");
         if (handler != nullptr) {
@@ -806,6 +813,13 @@ uint32_t Test_AppGatewayImplementation_FocusGate_Unavailable_FailClosed()
         auto* service = new L0Test::ServiceMock(cfg, true);
         ConfigureImplOrFail(tr, impl, service, { BaseResolutionsPath(), overridePath });
 
+        auto* bootstrapHandler = static_cast<WPEFramework::Exchange::IAppGatewayRequestHandler*>(
+            service->QueryInterfaceByCallsign(
+                WPEFramework::Exchange::IAppGatewayRequestHandler::ID,
+                "org.rdk.AppGatewayCommon"));
+        if (bootstrapHandler != nullptr) {
+            bootstrapHandler->Release();
+        }
         auto* handler = service->GetRequestHandlerFake();
         ExpectTrue(tr, handler != nullptr, "RequestHandlerFake created");
         if (handler != nullptr) {
@@ -863,6 +877,13 @@ uint32_t Test_AppGatewayImplementation_FocusGate_FocusFirst_Precedence()
         auto* service = new L0Test::ServiceMock(cfg, true);
         ConfigureImplOrFail(tr, impl, service, { BaseResolutionsPath(), overridePath });
 
+        auto* bootstrapHandler = static_cast<WPEFramework::Exchange::IAppGatewayRequestHandler*>(
+            service->QueryInterfaceByCallsign(
+                WPEFramework::Exchange::IAppGatewayRequestHandler::ID,
+                "org.rdk.AppGatewayCommon"));
+        if (bootstrapHandler != nullptr) {
+            bootstrapHandler->Release();
+        }
         auto* handler = service->GetRequestHandlerFake();
         ExpectTrue(tr, handler != nullptr, "RequestHandlerFake created");
         if (handler != nullptr) {
@@ -907,6 +928,13 @@ uint32_t Test_AppGatewayImplementation_FocusGate_CaseInsensitive_And_DirectAlias
         auto* service = new L0Test::ServiceMock(cfg, true);
         ConfigureImplOrFail(tr, impl, service, { BaseResolutionsPath() });
 
+        auto* bootstrapHandler = static_cast<WPEFramework::Exchange::IAppGatewayRequestHandler*>(
+            service->QueryInterfaceByCallsign(
+                WPEFramework::Exchange::IAppGatewayRequestHandler::ID,
+                "org.rdk.AppGatewayCommon"));
+        if (bootstrapHandler != nullptr) {
+            bootstrapHandler->Release();
+        }
         auto* handler = service->GetRequestHandlerFake();
         ExpectTrue(tr, handler != nullptr, "RequestHandlerFake created");
         if (handler != nullptr) {
