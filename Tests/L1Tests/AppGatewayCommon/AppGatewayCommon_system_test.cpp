@@ -1296,7 +1296,7 @@ TEST_F(SystemDelegateTest, AGC_L1_193_GetAudioVolume_BackendFailure)
     const auto rc = plugin.HandleAppGatewayRequest(ctx, "audio.volume", "{}", result);
 
     EXPECT_EQ(Core::ERROR_GENERAL, rc);
-    EXPECT_EQ("0", result);
+    EXPECT_TRUE(result.empty());
 }
 
 TEST_F(SystemDelegateTest, AGC_L1_194_GetAudioMuted_BackendFailure)
@@ -1309,7 +1309,7 @@ TEST_F(SystemDelegateTest, AGC_L1_194_GetAudioMuted_BackendFailure)
     const auto rc = plugin.HandleAppGatewayRequest(ctx, "audio.muted", "{}", result);
 
     EXPECT_EQ(Core::ERROR_GENERAL, rc);
-    EXPECT_EQ("false", result);
+    EXPECT_TRUE(result.empty());
 }
 
 TEST_F(SystemDelegateTest, AGC_L1_195_GetAudioVolume_SuccessFalseRejected)
@@ -1327,7 +1327,7 @@ TEST_F(SystemDelegateTest, AGC_L1_195_GetAudioVolume_SuccessFalseRejected)
     const auto rc = plugin.HandleAppGatewayRequest(ctx, "audio.volume", "{}", result);
 
     EXPECT_EQ(Core::ERROR_GENERAL, rc);
-    EXPECT_EQ("0", result);
+    EXPECT_TRUE(result.empty());
 }
 
 /* ---------- GetDeviceName: missing friendlyName -> falls back ---------- */
