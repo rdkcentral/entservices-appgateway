@@ -60,7 +60,7 @@ namespace WPEFramework
             constexpr const char* APP_GATEWAY_COMMON_CALLSIGN_LOCAL = "org.rdk.AppGatewayCommon";
             constexpr const char* FOCUS_POLICY_METHOD = "commoninternal.focusstate";
             const std::array<std::string, 4> kFocusSensitiveMethods = {
-                ""texttospeech.speak",
+                "texttospeech.speak",
                 "texttospeech.resume",
                 "speechsynthesis.speak",
                 "speechsynthesis.resume",
