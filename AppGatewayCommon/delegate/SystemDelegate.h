@@ -210,7 +210,7 @@ private:
         ~DisplayConnectionNotification() override = default;
 
     public:
-        void displayconnectionchanged(const bool connected) override
+        void DisplayConnectionChanged(const bool connected) override
         {
             LOGINFO("[AppGatewayCommon|DisplayConnectionChanged] connected=%d", connected);
             _parent.OnDisplayConnectionChanged(connected);
@@ -2505,6 +2505,7 @@ private:
     // COM-RPC interface for SystemServices
     mutable Exchange::ISystemServices* _systemServicesPlugin;
     Core::Sink<SystemServicesNotification> _systemServicesNotification;
+    Core::Sink<DisplayConnectionNotification> _displayConnectionNotification;
     bool _registeredSystemEventHandlers;
 
     bool _displaySubscribed;
