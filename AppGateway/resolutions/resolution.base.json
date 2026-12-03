@@ -242,7 +242,7 @@
             "alias": "org.rdk.AppGatewayCommon",
             "useComRpc": true
         },
-        "audio.muted": {
+        "audio.mute": {
             "alias": "org.rdk.AppGatewayCommon",
             "useComRpc": true
         },
