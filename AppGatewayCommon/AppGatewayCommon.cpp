@@ -415,6 +415,9 @@ namespace Plugin {
         { "display.videoresolutions", [](AppGatewayCommon* self, const Exchange::GatewayContext&, const std::string&, std::string& result) {
             return self->GetDisplayVideoResolutions(result);
         }},
+        { "display.connected", [](AppGatewayCommon* self, const Exchange::GatewayContext&, const std::string&, std::string& result) {
+            return self->GetDisplayConnected(result);
+        }},
         {"presentation.focused", [](AppGatewayCommon* self, const Exchange::GatewayContext& ctx, const std::string& payload, std::string& result) {
             return self->GetPresentationFocused(ctx, payload, result);
         }},
@@ -1763,6 +1766,16 @@ Core::hresult AppGatewayCommon::SpeechSynthesisSpeak(const Exchange::GatewayCont
             auto systemDelegate = delegate->getSystemDelegate();
             if (!systemDelegate) return Core::ERROR_UNAVAILABLE;
             return systemDelegate->GetDisplayColorimetry(result);
+        }
+
+        Core::hresult AppGatewayCommon::GetDisplayConnected(string &result)
+        {
+            result = "false";
+            auto delegate = GetDelegateSafe();
+            if (!delegate) return Core::ERROR_UNAVAILABLE;
+            auto systemDelegate = delegate->getSystemDelegate();
+            if (!systemDelegate) return Core::ERROR_UNAVAILABLE;
+            return systemDelegate->GetDisplayConnected(result);
         }
 
         Core::hresult AppGatewayCommon::GetPinControl(string &result)

@@ -631,6 +631,14 @@
             "alias": "org.rdk.AppGatewayCommon",
             "useComRpc": true
         },
+        "display.connected": {
+            "alias": "org.rdk.AppGatewayCommon",
+            "useComRpc": true
+        },
+        "display.onconnectedchanged": {
+            "alias": "org.rdk.AppGatewayCommon",
+            "event": "Display.onConnectedChanged"
+        },
         "device.sku": {
             "alias": "org.rdk.AppGatewayCommon",
             "useComRpc": true

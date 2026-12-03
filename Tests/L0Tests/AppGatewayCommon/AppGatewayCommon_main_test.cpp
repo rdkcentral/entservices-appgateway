@@ -178,6 +178,9 @@ extern uint32_t Test_HandleRequest_DisplayColorimetry_NoDisplay();
 extern uint32_t Test_HandleRequest_DisplayColorimetry_CaseInsensitive();
 extern uint32_t Test_HandleRequest_DisplayVideoResolutions_NoDisplay();
 extern uint32_t Test_HandleRequest_DisplayVideoResolutions_CaseInsensitive();
+extern uint32_t Test_HandleRequest_DisplayConnected_NoDisplay();
+extern uint32_t Test_HandleRequest_DisplayConnected_CaseInsensitive();
+extern uint32_t Test_HandleRequest_DisplayOnConnectedChanged_NoDisplay();
 
 extern uint32_t Test_SharedOwnerChannel_ClosedChannelRejectsSubmission();
 extern uint32_t Test_SharedOwnerChannel_ClosedChannelDiscardsQueuedJob();
@@ -362,6 +365,9 @@ int main()
         { "DisplayColorimetry_CaseInsensitive",           Test_HandleRequest_DisplayColorimetry_CaseInsensitive },
         { "DisplayVideoResolutions_NoDisplay",            Test_HandleRequest_DisplayVideoResolutions_NoDisplay },
         { "DisplayVideoResolutions_CaseInsensitive",      Test_HandleRequest_DisplayVideoResolutions_CaseInsensitive },
+        { "DisplayConnected_NoDisplay",                   Test_HandleRequest_DisplayConnected_NoDisplay },
+        { "DisplayConnected_CaseInsensitive",             Test_HandleRequest_DisplayConnected_CaseInsensitive },
+        { "DisplayOnConnectedChanged_NoDisplay",           Test_HandleRequest_DisplayOnConnectedChanged_NoDisplay },
         { "SharedOwnerChannel_ClosedChannelRejectsSubmission", Test_SharedOwnerChannel_ClosedChannelRejectsSubmission },
         { "SharedOwnerChannel_ClosedChannelDiscardsQueuedJob", Test_SharedOwnerChannel_ClosedChannelDiscardsQueuedJob },
         { "SharedOwnerChannel_ExpiredOwnerDiscardsQueuedJob", Test_SharedOwnerChannel_ExpiredOwnerDiscardsQueuedJob },

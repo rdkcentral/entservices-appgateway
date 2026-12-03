@@ -1173,4 +1173,91 @@ TEST_F(DisplayDelegateTest, AGC_L1_191_VideoOutputDelegateRejectsWorkAfterShutdo
     EXPECT_TRUE(delegate->_workerPool.Closed());
 }
 
+// ============================================================================
+// Display.connected tests
+// ============================================================================
+
+// TEST_ID: AGC_L1_166
+// Display.connected: DisplayInfo.Connected() returns true.
+TEST_F(DisplayDelegateTest, AGC_L1_166_DisplayConnected_True)
+{
+    ON_CALL(*connProps, Connected(_))
+        .WillByDefault(Invoke([](bool& out) { out = true; return Core::ERROR_NONE; }));
+
+    const auto ctx = MakeCtx();
+    string result;
+    const auto rc = plugin.HandleAppGatewayRequest(ctx, "display.connected", "{}", result);
+
+    EXPECT_EQ(Core::ERROR_NONE, rc);
+    EXPECT_EQ(result, "true");
+}
+
+// TEST_ID: AGC_L1_167
+// Display.connected: DisplayInfo.Connected() returns false.
+TEST_F(DisplayDelegateTest, AGC_L1_167_DisplayConnected_False)
+{
+    ON_CALL(*connProps, Connected(_))
+        .WillByDefault(Invoke([](bool& out) { out = false; return Core::ERROR_NONE; }));
+
+    const auto ctx = MakeCtx();
+    string result;
+    const auto rc = plugin.HandleAppGatewayRequest(ctx, "display.connected", "{}", result);
+
+    EXPECT_EQ(Core::ERROR_NONE, rc);
+    EXPECT_EQ(result, "false");
+}
+
+// TEST_ID: AGC_L1_168
+// Display.connected: DisplayInfo.Connected() fails with ERROR_GENERAL.
+TEST_F(DisplayDelegateTest, AGC_L1_168_DisplayConnected_Error)
+{
+    ON_CALL(*connProps, Connected(_))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+
+    const auto ctx = MakeCtx();
+    string result;
+    const auto rc = plugin.HandleAppGatewayRequest(ctx, "display.connected", "{}", result);
+
+    EXPECT_EQ(Core::ERROR_NONE, rc);
+    EXPECT_EQ(result, "false");
+}
+
+// TEST_ID: AGC_L1_169
+// Display.connected: DisplayInfo unavailable.
+TEST_F(DisplayDelegateTest, AGC_L1_169_DisplayConnected_Unavailable)
+{
+    // connProps mock not set up for this test, so QueryInterfaceByCallsign returns nullptr
+    NiceMock<ServiceMock> localService;
+    Core::Sink<AppGatewayCommon> localPlugin;
+    
+    ON_CALL(localService, QueryInterfaceByCallsign(_, _))
+        .WillByDefault(Return(nullptr));
+    
+    EXPECT_CALL(localService, AddRef()).Times(AnyNumber());
+    EXPECT_CALL(localService, Release()).Times(AnyNumber()).WillRepeatedly(Return(Core::ERROR_NONE));
+
+    const string err = localPlugin.Initialize(&localService);
+    ASSERT_TRUE(err.empty());
+
+    const auto ctx = MakeCtx();
+    string result;
+    const auto rc = localPlugin.HandleAppGatewayRequest(ctx, "display.connected", "{}", result);
+
+    EXPECT_EQ(Core::ERROR_NONE, rc);
+    EXPECT_EQ(result, "false");
+
+    localPlugin.Deinitialize(&localService);
+}
+
+// TEST_ID: AGC_L1_170
+// Display.onConnectedChanged: registration succeeds.
+TEST_F(DisplayDelegateTest, AGC_L1_170_DisplayOnConnectedChanged_Registration)
+{
+    const auto ctx = MakeCtx();
+    string result;
+    const auto rc = plugin.HandleAppGatewayRequest(ctx, "display.onconnectedchanged", "{\"listen\":true}", result);
+
+    EXPECT_EQ(Core::ERROR_NONE, rc);
+}
+
 } // anonymous namespace

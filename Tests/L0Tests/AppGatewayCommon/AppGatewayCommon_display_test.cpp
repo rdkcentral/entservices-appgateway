@@ -174,7 +174,56 @@ uint32_t Test_HandleRequest_DisplayVideoResolutions_NoDisplay()
     return tr.failures;
 }
 
-// TEST_ID: AGC_L0_107
+// ---- Display.connected ----------------------------------------------
+
+// TEST_ID: AGC_L0_108
+// Display.connected returns false when DisplayInfo is unavailable.
+uint32_t Test_HandleRequest_DisplayConnected_NoDisplay()
+{
+    TestResult tr;
+    PluginAndService& ps = SharedFixture::instance().ps();
+    QIGuard<Exchange::IAppGatewayRequestHandler> handler(ps.plugin);
+    std::string result;
+    Exchange::GatewayContext ctx = DefaultContext();
+
+    const uint32_t rc = handler->HandleAppGatewayRequest(ctx, "display.connected", "{}", result);
+    ExpectEqU32(tr, rc, ERROR_NONE, "display.connected returns ERROR_NONE when no display present");
+    ExpectEqStr(tr, result, "false", "display.connected result is false when no display present");
+    return tr.failures;
+}
+
+// TEST_ID: AGC_L0_109
+// Display.connected is case-insensitive.
+uint32_t Test_HandleRequest_DisplayConnected_CaseInsensitive()
+{
+    TestResult tr;
+    PluginAndService& ps = SharedFixture::instance().ps();
+    QIGuard<Exchange::IAppGatewayRequestHandler> handler(ps.plugin);
+    std::string result;
+    Exchange::GatewayContext ctx = DefaultContext();
+
+    const uint32_t rc = handler->HandleAppGatewayRequest(ctx, "Display.Connected", "{}", result);
+    ExpectEqU32(tr, rc, ERROR_NONE, "Display.Connected (mixed-case) returns ERROR_NONE");
+    ExpectEqStr(tr, result, "false", "Display.Connected (mixed-case) returns false when no display present");
+    return tr.failures;
+}
+
+// TEST_ID: AGC_L0_110
+// Display.onConnectedChanged registration succeeds when DisplayInfo is unavailable.
+uint32_t Test_HandleRequest_DisplayOnConnectedChanged_NoDisplay()
+{
+    TestResult tr;
+    PluginAndService& ps = SharedFixture::instance().ps();
+    QIGuard<Exchange::IAppGatewayRequestHandler> handler(ps.plugin);
+    std::string result;
+    Exchange::GatewayContext ctx = DefaultContext();
+
+    const uint32_t rc = handler->HandleAppGatewayRequest(ctx, "display.onconnectedchanged", "{\"listen\":true}", result);
+    ExpectEqU32(tr, rc, ERROR_NONE, "display.onconnectedchanged returns ERROR_NONE when no display present");
+    return tr.failures;
+}
+
+// TEST_ID: AGC_L0_111
 // Display.videoResolutions is case-insensitive.
 uint32_t Test_HandleRequest_DisplayVideoResolutions_CaseInsensitive()
 {
