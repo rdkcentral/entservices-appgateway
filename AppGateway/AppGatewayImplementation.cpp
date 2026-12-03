@@ -59,7 +59,7 @@ namespace WPEFramework
             constexpr int32_t APP_STATE_INVALID_ERROR_CODE = -50110;
             constexpr const char* APP_GATEWAY_COMMON_CALLSIGN_LOCAL = "org.rdk.AppGatewayCommon";
             constexpr const char* FOCUS_POLICY_METHOD = "commoninternal.focusstate";
-            const std::array<std::string, 4> kFocusSensitiveMethods = {
+            const std::array<std::string, 5> kFocusSensitiveMethods = {
                 "texttospeech.speak",
                 "texttospeech.resume",
                 "speechsynthesis.speak",
