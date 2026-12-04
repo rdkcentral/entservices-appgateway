@@ -252,8 +252,8 @@ public:
         , _hdcpSubscribed(false)
         , _displayInfoSubscribed(false)
     {
-            SetupSystemSub();
-            LOGINFO("SystemDelegate initialized");
+        SetupSystemSub();
+        LOGINFO("SystemDelegate initialized");
     }
 
     void CloseChannels()
@@ -286,9 +286,9 @@ public:
                 _systemServicesPlugin->Release();
                 _systemServicesPlugin = nullptr;
             }
-            if (_shell && _displayInfoSubscribed) {
+            if (nullptr != _shell && isDisplayInfoSubscribed()) {
                 auto* displayInfo = _shell->QueryInterfaceByCallsign<Exchange::IConnectionProperties>(DISPLAYINFO_CALLSIGN);
-                if (displayInfo) {
+                if (nullptr != displayInfo) {
                     displayInfo->Unregister(&_displayConnectionNotification);
                     displayInfo->Release();
                 }
@@ -1783,7 +1783,7 @@ public:
         const Core::hresult rc = connProps->Connected(connected);
         connProps->Release();
 
-        if (rc != Core::ERROR_NONE)
+        if (Core::ERROR_NONE != rc)
         {
             LOGWARN("SystemDelegate: IConnectionProperties Connected() failed rc=%u", rc);
             return Core::ERROR_NONE;
@@ -2331,24 +2331,27 @@ private:
     void SetupDisplayInfoSubscription()
     {
         if (isDisplayInfoSubscribed()) return;
+        Exchange::IConnectionProperties* displayInfo = nullptr;
         try {
             if (nullptr == _shell) {
                 LOGERR("SystemDelegate: shell is null for DisplayInfo subscription");
                 return;
             }
-            auto* displayInfo = _shell->QueryInterfaceByCallsign<Exchange::IConnectionProperties>(DISPLAYINFO_CALLSIGN);
-            if (displayInfo) {
+            displayInfo = _shell->QueryInterfaceByCallsign<Exchange::IConnectionProperties>(DISPLAYINFO_CALLSIGN);
+            if (nullptr != displayInfo) {
                 const uint32_t status = displayInfo->Register(&_displayConnectionNotification);
-                if (status == Core::ERROR_NONE) {
+                if (Core::ERROR_NONE == status) {
                     LOGINFO("SystemDelegate: Registered DisplayInfo displayconnectionchanged notification");
                     markDisplayInfoSubscribed();
                 } else {
                     LOGWARN("SystemDelegate: Failed to register DisplayInfo notification rc=%u", status);
                 }
-                displayInfo->Release();
             }
         } catch (...) {
             LOGERR("SystemDelegate: exception during DisplayInfo subscription");
+        }
+        if (nullptr != displayInfo) {
+            displayInfo->Release();
         }
     }
 

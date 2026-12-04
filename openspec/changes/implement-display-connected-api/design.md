@@ -4,7 +4,7 @@
 
 SystemDelegate currently implements Display APIs (edid, size, maxResolution, colorimetry, videoResolutions) through Thunder's DisplayInfo and DisplaySettings plugins. Display.videoResolutions uses JSON-RPC to DisplaySettings, while other Display methods use COM-RPC to DisplayInfo interfaces like `IConnectionProperties` and `IDisplayProperties`. The proposal adds Display.connected and Display.onConnectedChanged to this family following the same pattern.
 
-Thunder's DisplayInfo plugin provides `Exchange::IConnectionProperties` interface with a `Connected(bool&)` method that returns display connection status. It also emits `displayconnectionchanged` notifications with a boolean `connected` field. SystemDelegate already has infrastructure for Thunder plugin subscriptions and WorkerPool-based event dispatch (used for display resolution, HDCP, and audio events).
+Thunder's DisplayInfo plugin provides `Exchange::IConnectionProperties` with `Connected(bool&)` and an `INotification::DisplayConnectionChanged(bool connected)` callback. The callback carries only the connection state: `false` is a valid disconnect event, not a failure status. SystemDelegate uses WorkerPool-based event dispatch for downstream Firebolt emitters.
 
 ## Goals / Non-Goals
 
@@ -50,21 +50,27 @@ Thunder's DisplayInfo plugin provides `Exchange::IConnectionProperties` interfac
 
 ### Decision 3: WorkerPool-based event dispatch for onConnectedChanged
 
-**Choice:** Subscribe to Thunder notification, post to WorkerPool, then dispatch event.
+**Choice:** Subscribe to the COM-RPC notification, post the callback's boolean to the WorkerPool, then dispatch the Firebolt event without re-querying DisplayInfo.
 
 **Rationale:**
-- Follows the established pattern in SystemDelegate for display resolution, HDCP, and audio events
-- Avoids blocking the Thunder notification-delivery thread with downstream calls
-- Prevents circular-wait/timeout risks (same root cause as RDKEMW-24422)
-- SystemDelegate already has WorkerPoolTask infrastructure
+- Avoids invoking downstream event dispatch on the Thunder notification-delivery thread
+- Uses the authoritative state supplied by `DisplayConnectionChanged(bool)`
+- Prevents circular-wait/timeout risks from making a synchronous call back into the notifying plugin
+- `BaseEventDelegate::Dispatch` provides the subsequent asynchronous emitter fan-out
 
 **Alternatives considered:**
 - Direct dispatch on callback thread: Risks blocking Thunder and circular waits
 
-**Alternatives considered:**
-- Direct dispatch on callback thread: Risks blocking Thunder and circular waits
+### Decision 4: Follow SystemDelegate subscription lifetime
 
-### Decision 4: Graceful error handling
+**Choice:** Use the existing SystemDelegate subscription-flag and destructor-cleanup pattern. Register lazily when the application subscribes; do not observe DisplayInfo lifecycle independently.
+
+**Rationale:**
+- Matches the established patterns used by DisplaySettings, HdcpProfile, and SystemServices subscriptions in SystemDelegate.
+- The subscription state is owned by the SystemDelegate instance and is cleaned up when AppGatewayCommon deinitializes.
+- A new SystemDelegate instance registers with the active DisplayInfo instance when a client subscribes after AppGatewayCommon is reinitialized.
+
+### Decision 5: Graceful getter error handling
 
 **Choice:** Return `false` when DisplayInfo is unavailable or calls fail, rather than propagating errors.
 
@@ -88,11 +94,11 @@ Thunder's DisplayInfo plugin provides `Exchange::IConnectionProperties` interfac
 
 ### Risk 3: Notification subscription may fail at startup
 
-**Mitigation:** Lazy subscription pattern (subscribe on first use) with timeout handling. If subscription fails, the getter still works and the notification simply won't fire.
+**Mitigation:** Subscribe lazily on the first event listener. If AppGatewayCommon is deinitialized, SystemDelegate cleanup unregisters the current callback; a new delegate registers again when a client subscribes after reinitialization. The COM-RPC callback carries only the connection boolean.
 
 ### Risk 4: WorkerPool may be busy during shutdown
 
-**Mitigation:** Follow existing SystemDelegate pattern - cleanup unsubscribes before closing WorkerPool to prevent race conditions. The spec already documents that fan-out and re-query jobs are not drained during shutdown.
+**Mitigation:** Follow the existing SystemDelegate pattern and unsubscribe before closing WorkerPool. Event fan-out work may be dropped during shutdown.
 
 ## Migration Plan
 

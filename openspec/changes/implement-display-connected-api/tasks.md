@@ -12,8 +12,8 @@
 - [x] 2.1 Add EVENT_ON_DISPLAY_CONNECTED_CHANGED constant to SystemDelegate.h and verify the constant is defined
 - [x] 2.2 Add DisplayInfo notification handler class inheriting from IConnectionProperties::INotification and verify it compiles
 - [x] 2.3 Implement notification callback to post to WorkerPool and dispatch Display.onConnectedChanged event for Thunder's displayconnectionchanged notification and verify the callback compiles
-- [x] 2.4 Add subscription to displayconnectionchanged in SystemDelegate constructor with timeout handling and verify subscription succeeds
-- [x] 2.5 Add cleanup in SystemDelegate destructor to unsubscribe from displayconnectionchanged and verify no resource leaks
+- [x] 2.4 Add lazy DisplayInfo notification subscription on the first Display.onConnectedChanged listener and verify subscription succeeds
+- [x] 2.5 Add DisplayInfo notification cleanup during SystemDelegate destruction and verify no resource leaks
 - [x] 2.6 Register display.onConnectedChanged in resolution.base.json with event "Display.onConnectedChanged" and verify the registration is valid JSON
 
 ## 3. Add L0 test coverage
@@ -29,14 +29,15 @@
 - [x] 4.2 Add L1 test for Display.connected returning false when DisplayInfo.Connected() returns false and verify test passes
 - [x] 4.3 Add L1 test for Display.connected returning true on TV device (Built-in TV) regardless of power state and verify test passes
 - [x] 4.4 Add L1 test for Display.connected returning false when DisplayInfo call fails with ERROR_GENERAL and verify test passes
-- [x] 4.5 Add L1 test for Display.onConnectedChanged emitting event with value true on connect and verify event is emitted correctly
-- [x] 4.6 Add L1 test for Display.onConnectedChanged emitting event with value false on disconnect and verify event is emitted correctly
-- [x] 4.7 Add L1 test for Display.onConnectedChanged not emitting event when notification has success: false and verify no event is emitted
-- [x] 4.7 Run L1 test suite and verify all new tests pass
+- [x] 4.5 Add L1 test invoking DisplayConnectionChanged(true) and verify the emitter receives {"value":true}
+- [x] 4.6 Add L1 test invoking DisplayConnectionChanged(false) and verify the emitter receives {"value":false}
+- [x] 4.7 Add L1 test invoking the callback with no registered application emitter and verify no event is emitted
+- [ ] 4.8 Run L1 test suite and verify all new tests pass
 
 ## 5. Integration verification
 
 - [x] 5.1 Build the project and verify no compilation errors or warnings
-- [x] 5.2 Run full test suite (L0 and L1) and verify all existing tests still pass
+- [ ] 5.2 Run full test suite (L0 and L1) and verify all existing tests still pass
 - [x] 5.3 Verify Display.connected returns valid JSON boolean (true or false) and not error
-- [x] 5.4 Verify Display.onConnectedChanged event payload matches expected format {"value": true|false}
+- [ ] 5.4 Verify Display.onConnectedChanged event payload matches expected format {"value": true|false}
+- [x] 5.5 Apply Yoda notation to newly added status comparisons in SystemDelegate.h
