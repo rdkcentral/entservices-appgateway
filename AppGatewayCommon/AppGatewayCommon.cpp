@@ -219,7 +219,7 @@ namespace Plugin {
         { "audio.volume", [](AppGatewayCommon* self, const Exchange::GatewayContext&, const std::string& payload, std::string& result) {
             return self->GetAudioVolume(payload, result);
         }},
-        { "audio.muted", [](AppGatewayCommon* self, const Exchange::GatewayContext&, const std::string& payload, std::string& result) {
+        { "audio.mute", [](AppGatewayCommon* self, const Exchange::GatewayContext&, const std::string& payload, std::string& result) {
             return self->GetAudioMuted(payload, result);
         }},
         { "videooutput.resolution", [](AppGatewayCommon* self, const Exchange::GatewayContext&, const std::string&, std::string& result) {
