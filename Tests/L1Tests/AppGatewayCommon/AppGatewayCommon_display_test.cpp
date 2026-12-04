@@ -1437,12 +1437,28 @@ TEST_F(DisplayDelegateTest, AGC_L1_301_DisplayConnectionChanged_DisconnectedPayl
 // Dispatching a connection event without an application listener is a no-op.
 TEST_F(DisplayDelegateTest, AGC_L1_302_DisplayConnectionChanged_NoEmitter)
 {
+    auto* emitter = CreateDisplayEmitter();
     auto delegate = plugin.mDelegate->getSystemDelegate();
     ASSERT_NE(nullptr, delegate);
-    EXPECT_FALSE(delegate->IsNotificationRegistered(SystemDelegate::EVENT_ON_DISPLAY_CONNECTED_CHANGED));
-    SystemDelegate::DisplayConnectionNotification notification(*delegate);
-    notification.DisplayConnectionChanged(true);
+    EXPECT_CALL(*emitter, Emit(_, _, _)).Times(0);
+
+    bool status = false;
+    ASSERT_EQ(Core::ERROR_NONE,
+              plugin.HandleAppEventNotifier(emitter, "display.onconnectedchanged", true, status));
+    ASSERT_TRUE(status);
+    ASSERT_TRUE(WaitForDisplayEmitter(delegate, emitter, true));
+    ASSERT_TRUE(WaitForDisplayInfoSubscription(delegate, true));
+    auto* notification = displayConnectionNotification.load(std::memory_order_acquire);
+    ASSERT_NE(nullptr, notification);
+
+    status = false;
+    ASSERT_EQ(Core::ERROR_NONE,
+              plugin.HandleAppEventNotifier(emitter, "display.onconnectedchanged", false, status));
+    ASSERT_TRUE(status);
+    ASSERT_TRUE(WaitForDisplayEmitter(delegate, emitter, false));
+    notification->DisplayConnectionChanged(true);
     EXPECT_FALSE(delegate->Dispatch(SystemDelegate::EVENT_ON_DISPLAY_CONNECTED_CHANGED, "{\"value\":true}"));
+    emitter->Release();
 }
 
 } // anonymous namespace
