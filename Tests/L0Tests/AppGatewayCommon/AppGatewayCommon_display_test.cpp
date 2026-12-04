@@ -209,17 +209,22 @@ uint32_t Test_HandleRequest_DisplayConnected_CaseInsensitive()
 }
 
 // TEST_ID: AGC_L0_110
-// Display.onConnectedChanged registration succeeds when DisplayInfo is unavailable.
-uint32_t Test_HandleRequest_DisplayOnConnectedChanged_NoDisplay()
+// Display.onConnectedChanged: event registration through HandleAppEventNotifier.
+uint32_t Test_HandleAppEventNotifier_DisplayOnConnectedChanged()
 {
     TestResult tr;
     PluginAndService& ps = SharedFixture::instance().ps();
-    QIGuard<Exchange::IAppGatewayRequestHandler> handler(ps.plugin);
-    std::string result;
-    Exchange::GatewayContext ctx = DefaultContext();
+    QIGuard<Exchange::IAppNotificationHandler> notif(ps.plugin);
+    auto* emitter = new StubEmitter();
 
-    const uint32_t rc = handler->HandleAppGatewayRequest(ctx, "display.onconnectedchanged", "{\"listen\":true}", result);
-    ExpectEqU32(tr, rc, ERROR_NONE, "display.onconnectedchanged returns ERROR_NONE when no display present");
+    bool status = false;
+    const uint32_t rc = notif->HandleAppEventNotifier(emitter, "display.onconnectedchanged", true, status);
+    ExpectEqU32(tr, rc, ERROR_NONE, "display.onconnectedchanged event registration returns ERROR_NONE");
+    ExpectTrue(tr, status, "display.onconnectedchanged event registration sets status true");
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+
+    emitter->Release();
     return tr.failures;
 }
 

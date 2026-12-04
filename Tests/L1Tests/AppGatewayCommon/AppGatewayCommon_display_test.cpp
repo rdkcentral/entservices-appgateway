@@ -1250,14 +1250,15 @@ TEST_F(DisplayDelegateTest, AGC_L1_169_DisplayConnected_Unavailable)
 }
 
 // TEST_ID: AGC_L1_170
-// Display.onConnectedChanged: registration succeeds.
-TEST_F(DisplayDelegateTest, AGC_L1_170_DisplayOnConnectedChanged_Registration)
+// Display.onConnectedChanged: event registration through HandleAppEventNotifier.
+TEST_F(DisplayDelegateTest, AGC_L1_170_DisplayOnConnectedChanged_EventRegistration)
 {
-    const auto ctx = MakeCtx();
-    string result;
-    const auto rc = plugin.HandleAppGatewayRequest(ctx, "display.onconnectedchanged", "{\"listen\":true}", result);
+    Core::Sink<MockEmitter> emitter;
+    bool status = false;
+    const auto rc = plugin.HandleAppEventNotifier(&emitter, "display.onconnectedchanged", true, status);
 
     EXPECT_EQ(Core::ERROR_NONE, rc);
+    EXPECT_TRUE(status);
 }
 
 } // anonymous namespace
