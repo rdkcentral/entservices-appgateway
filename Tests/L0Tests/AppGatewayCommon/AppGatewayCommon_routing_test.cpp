@@ -193,6 +193,20 @@ uint32_t Test_HandleRequest_DeviceDolbyAtmosExperience()
     return DelegateGetterTest("device.dolbyatmosexperienceavailable");
 }
 
+// TEST_ID: AGC_L0_026B
+// Handler-map getter: audio.volume
+uint32_t Test_HandleRequest_AudioVolume()
+{
+    return DelegateGetterTest("audio.volume");
+}
+
+// TEST_ID: AGC_L0_026C
+// Handler-map getter: audio.muted
+uint32_t Test_HandleRequest_AudioMuted()
+{
+    return DelegateGetterTest("audio.muted");
+}
+
 // TEST_ID: AGC_L0_027
 // Handler-map getter: voiceguidance.enabled
 uint32_t Test_HandleRequest_VoiceGuidanceEnabled()

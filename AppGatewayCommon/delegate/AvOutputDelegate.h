@@ -38,6 +38,8 @@ class AvOutputDelegate : public BaseEventDelegate
 {
 public:
     static constexpr const char* EVENT_ON_DOLBY_ATMOS_EXPERIENCE_AVAILABLE_CHANGED = "Device.onDolbyAtmosExperienceAvailableChanged";
+    static constexpr const char* EVENT_ON_AUDIO_VOLUME_CHANGED = "Audio.onVolumeChanged";
+    static constexpr const char* EVENT_ON_AUDIO_MUTE_CHANGED = "Audio.onMuteChanged";
 
     explicit AvOutputDelegate(PluginHost::IShell* shell)
         : BaseEventDelegate(shell)
@@ -70,7 +72,7 @@ public:
         auto* audioOutput = AcquireAudioOutputInterface();
         if (audioOutput == nullptr) {
             LOGERR("AvOutputDelegate: AudioOutput COM-RPC interface unavailable, returning false");
-            result = "false";
+            result.clear();
             return Core::ERROR_UNAVAILABLE;
         }
 
@@ -78,11 +80,71 @@ public:
         audioOutput->Release();
         if (rc != Core::ERROR_NONE) {
             LOGERR("AvOutputDelegate: AudioOutput::DolbyAtmosExperience failed rc=%u", rc);
-            result = "false";
+            result.clear();
             return Core::ERROR_GENERAL;
         }
 
         result = available ? "true" : "false";
+        return Core::ERROR_NONE;
+    }
+
+    Core::hresult GetVolume(const std::string& audioPort, std::string& result)
+    {
+        auto* audioOutput = AcquireAudioOutputInterface();
+        if (audioOutput == nullptr) {
+            LOGERR("AvOutputDelegate: AudioOutput COM-RPC interface unavailable for GetVolume");
+            result.clear();
+            return Core::ERROR_UNAVAILABLE;
+        }
+
+        std::string affectedAudioPort;
+        int volumeLevel = 0;
+        bool success = false;
+        const uint32_t rc = audioOutput->GetVolumeLevel(audioPort, affectedAudioPort, volumeLevel, success);
+        audioOutput->Release();
+        if (rc != Core::ERROR_NONE) {
+            LOGERR("AvOutputDelegate: AudioOutput::GetVolumeLevel failed rc=%u", rc);
+            result.clear();
+            return Core::ERROR_GENERAL;
+        }
+
+        if (!success) {
+            LOGERR("AvOutputDelegate: AudioOutput::GetVolumeLevel reported failure");
+            result.clear();
+            return Core::ERROR_GENERAL;
+        }
+
+        result = std::to_string(volumeLevel);
+        return Core::ERROR_NONE;
+    }
+
+    Core::hresult GetMuted(const std::string& audioPort, std::string& result)
+    {
+        auto* audioOutput = AcquireAudioOutputInterface();
+        if (audioOutput == nullptr) {
+            LOGERR("AvOutputDelegate: AudioOutput COM-RPC interface unavailable for GetMuted");
+            result.clear();
+            return Core::ERROR_UNAVAILABLE;
+        }
+
+        std::string affectedAudioPort;
+        bool muted = false;
+        bool success = false;
+        const uint32_t rc = audioOutput->GetMuted(audioPort, affectedAudioPort, muted, success);
+        audioOutput->Release();
+        if (rc != Core::ERROR_NONE) {
+            LOGERR("AvOutputDelegate: AudioOutput::GetMuted failed rc=%u", rc);
+            result.clear();
+            return Core::ERROR_GENERAL;
+        }
+
+        if (!success) {
+            LOGERR("AvOutputDelegate: AudioOutput::GetMuted reported failure");
+            result.clear();
+            return Core::ERROR_GENERAL;
+        }
+
+        result = muted ? "true" : "false";
         return Core::ERROR_NONE;
     }
 
@@ -108,6 +170,8 @@ public:
         const std::string evLower = StringUtils::toLower(event);
 
         if (evLower == "device.ondolbyatmosexperienceavailablechanged") {
+            SetupAudioOutputSubscription();
+        } else if (evLower == "audio.onvolumechanged" || evLower == "audio.onmutechanged") {
             SetupAudioOutputSubscription();
         } else {
             registrationError = true;
@@ -162,6 +226,32 @@ private:
             payload.c_str());
     }
 
+    void OnVolumeLevelChanged(const std::string& audioPort, const uint32_t volumeLevel)
+    {
+        std::string payload;
+        if (audioPort.empty()) {
+            payload = std::string("{\"volume\":") + std::to_string(volumeLevel) + "}";
+        } else {
+            payload = std::string("{\"audioPort\":\"") + audioPort + "\",\"volume\":" + std::to_string(volumeLevel) + "}";
+        }
+        Dispatch(EVENT_ON_AUDIO_VOLUME_CHANGED, payload);
+        LOGINFO("[AppGatewayCommon|AudioOutput.onVolumeLevelChanged] Dispatched payload=%s",
+            payload.c_str());
+    }
+
+    void OnMuteStatusChanged(const std::string& audioPort, const bool muted)
+    {
+        std::string payload;
+        if (audioPort.empty()) {
+            payload = std::string("{\"muted\":") + (muted ? "true" : "false") + "}";
+        } else {
+            payload = std::string("{\"audioPort\":\"") + audioPort + "\",\"muted\":" + (muted ? "true" : "false") + "}";
+        }
+        Dispatch(EVENT_ON_AUDIO_MUTE_CHANGED, payload);
+        LOGINFO("[AppGatewayCommon|AudioOutput.onMuteStatusChanged] Dispatched payload=%s",
+            payload.c_str());
+    }
+
     class AudioOutputNotificationHandler : public Exchange::IAudioOutput::INotification {
     public:
         explicit AudioOutputNotificationHandler(AvOutputDelegate& parent)
@@ -172,6 +262,16 @@ private:
         void OnDolbyAtmosExperienceChanged(const bool dolbyAtmosExperience) override
         {
             _parent.OnDolbyAtmosExperienceChanged(dolbyAtmosExperience);
+        }
+
+        void OnVolumeLevelChanged(const string& audioPort, const uint32_t& volumeLevel) override
+        {
+            _parent.OnVolumeLevelChanged(audioPort, volumeLevel);
+        }
+
+        void OnMuteStatusChanged(const string& audioPort, const bool muted) override
+        {
+            _parent.OnMuteStatusChanged(audioPort, muted);
         }
 
         BEGIN_INTERFACE_MAP(AudioOutputNotificationHandler)
