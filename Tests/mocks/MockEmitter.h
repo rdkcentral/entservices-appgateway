@@ -35,9 +35,8 @@ public:
     // counter so that:
     //   1. Core::Sink<MockEmitter> sees a balanced count at destruction and
     //      does NOT print the "Oops this is scary" warning.
-    //   2. Heap-allocated emitters used by async-event tests stay valid in
-    //      memory even after the last Release — the test process exits
-    //      shortly after, and the OS reclaims the memory.
+    //   2. Heap-allocated emitters used by async-event tests stay valid while
+    //      registered; tests can delete them after their references drain.
     //
     // Why no self-delete:  some tests allocate MockEmitter on the stack via
     // Core::Sink<MockEmitter>.  Self-deleting a stack object is undefined
@@ -54,6 +53,11 @@ public:
             return WPEFramework::Core::ERROR_DESTRUCTION_SUCCEEDED;
         }
         return WPEFramework::Core::ERROR_NONE;
+    }
+
+    uint32_t ReferenceCountForTesting() const
+    {
+        return _refCount.load(std::memory_order_acquire);
     }
 
     MOCK_METHOD(void, Emit, (const string& event, const string& payload, const string& appId), (override));

@@ -1258,6 +1258,18 @@ TEST_F(DisplayDelegateTest, AGC_L1_169_DisplayConnected_Unavailable)
     localPlugin.Deinitialize(&localService);
 }
 
+static bool WaitForEmitterReferenceCount(MockEmitter* emitter, const uint32_t expected)
+{
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    do {
+        if (expected == emitter->ReferenceCountForTesting()) {
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    } while (std::chrono::steady_clock::now() < deadline);
+    return false;
+}
+
 // TEST_ID: AGC_L1_170
 // Display.onConnectedChanged: event registration through HandleAppEventNotifier.
 TEST_F(DisplayDelegateTest, AGC_L1_170_DisplayOnConnectedChanged_EventRegistration)
@@ -1290,8 +1302,30 @@ TEST_F(DisplayDelegateTest, AGC_L1_170_DisplayOnConnectedChanged_EventRegistrati
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     } while (std::chrono::steady_clock::now() < deadline);
 
-    EXPECT_TRUE(registered);
-    emitter->Release(); // release the test's reference; delegate owns registration until teardown
+    ASSERT_TRUE(registered);
+
+    status = false;
+    ASSERT_EQ(Core::ERROR_NONE,
+              plugin.HandleAppEventNotifier(emitter, "display.onconnectedchanged", false, status));
+    ASSERT_TRUE(status);
+    bool stillRegistered = true;
+    const auto unregisterDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    do {
+        auto emitters = systemDelegate->GetEmittersForNotification("display.onconnectedchanged");
+        stillRegistered = emitters.find(emitter) != emitters.end();
+        for (auto* registeredEmitter : emitters) {
+            registeredEmitter->Release();
+        }
+        if (!stillRegistered) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    } while (std::chrono::steady_clock::now() < unregisterDeadline);
+
+    ASSERT_FALSE(stillRegistered);
+    ASSERT_TRUE(WaitForEmitterReferenceCount(emitter, 1));
+    emitter->Release();
+    delete emitter;
 }
 
 namespace {
@@ -1385,7 +1419,9 @@ TEST_F(DisplayDelegateTest, AGC_L1_300_DisplayConnectionChanged_ConnectedPayload
               plugin.HandleAppEventNotifier(emitter, "display.onconnectedchanged", false, status));
     EXPECT_TRUE(status);
     EXPECT_TRUE(WaitForDisplayEmitter(delegate, emitter, false));
+    ASSERT_TRUE(WaitForEmitterReferenceCount(emitter, 1));
     emitter->Release();
+    delete emitter;
 }
 
 // TEST_ID: AGC_L1_301
@@ -1431,7 +1467,9 @@ TEST_F(DisplayDelegateTest, AGC_L1_301_DisplayConnectionChanged_DisconnectedPayl
               plugin.HandleAppEventNotifier(emitter, "display.onconnectedchanged", false, status));
     EXPECT_TRUE(status);
     EXPECT_TRUE(WaitForDisplayEmitter(delegate, emitter, false));
+    ASSERT_TRUE(WaitForEmitterReferenceCount(emitter, 1));
     emitter->Release();
+    delete emitter;
 }
 
 // TEST_ID: AGC_L1_302
@@ -1459,7 +1497,9 @@ TEST_F(DisplayDelegateTest, AGC_L1_302_DisplayConnectionChanged_NoEmitter)
     ASSERT_TRUE(WaitForDisplayEmitter(delegate, emitter, false));
     notification->DisplayConnectionChanged(true);
     EXPECT_FALSE(delegate->Dispatch(SystemDelegate::EVENT_ON_DISPLAY_CONNECTED_CHANGED, "{\"value\":true}"));
+    ASSERT_TRUE(WaitForEmitterReferenceCount(emitter, 1));
     emitter->Release();
+    delete emitter;
 }
 
 } // anonymous namespace
