@@ -367,18 +367,33 @@ TEST_F(LifecycleDelegateTest, AGC_L1_176_GetLastIntent_NoIntent)
 
 TEST_F(LifecycleDelegateTest, AGC_L1_177_Authenticate_Success_AfterLifecycleEvent)
 {
-    // Fire OnAppLifecycleStateChanged with INITIALIZING to populate the map
+    // The session mapping is created when the app enters LOADING and must
+    // remain available through INITIALIZING.
     ASSERT_NE(capturedNotification, nullptr);
     capturedNotification->OnAppLifecycleStateChanged(
         "com.example.myapp",              // appId
         "instance-abc-123",                // appInstanceId
         Exchange::ILifecycleManager::UNLOADED,      // oldState
-        Exchange::ILifecycleManager::INITIALIZING,   // newState (triggers map insertion)
+        Exchange::ILifecycleManager::LOADING,        // newState (populates map)
         ""                                 // navigationIntent
     );
 
     string appId;
-    const auto rc = plugin.Authenticate("instance-abc-123", appId);
+    auto rc = plugin.Authenticate("instance-abc-123", appId);
+
+    EXPECT_EQ(Core::ERROR_NONE, rc);
+    EXPECT_EQ("com.example.myapp", appId);
+
+    capturedNotification->OnAppLifecycleStateChanged(
+        "com.example.myapp",
+        "instance-abc-123",
+        Exchange::ILifecycleManager::LOADING,
+        Exchange::ILifecycleManager::INITIALIZING,
+        ""
+    );
+
+    appId.clear();
+    rc = plugin.Authenticate("instance-abc-123", appId);
 
     EXPECT_EQ(Core::ERROR_NONE, rc);
     EXPECT_EQ("com.example.myapp", appId);
@@ -391,12 +406,26 @@ TEST_F(LifecycleDelegateTest, AGC_L1_178_GetSessionId_Success_AfterLifecycleEven
         "com.example.myapp",
         "instance-abc-123",
         Exchange::ILifecycleManager::UNLOADED,
-        Exchange::ILifecycleManager::INITIALIZING,
+        Exchange::ILifecycleManager::LOADING,
         ""
     );
 
     string sessionId;
-    const auto rc = plugin.GetSessionId("com.example.myapp", sessionId);
+    auto rc = plugin.GetSessionId("com.example.myapp", sessionId);
+
+    EXPECT_EQ(Core::ERROR_NONE, rc);
+    EXPECT_EQ("instance-abc-123", sessionId);
+
+    capturedNotification->OnAppLifecycleStateChanged(
+        "com.example.myapp",
+        "instance-abc-123",
+        Exchange::ILifecycleManager::LOADING,
+        Exchange::ILifecycleManager::INITIALIZING,
+        ""
+    );
+
+    sessionId.clear();
+    rc = plugin.GetSessionId("com.example.myapp", sessionId);
 
     EXPECT_EQ(Core::ERROR_NONE, rc);
     EXPECT_EQ("instance-abc-123", sessionId);
@@ -464,6 +493,13 @@ TEST_F(LifecycleDelegateTest, AGC_L1_183_LifecycleState_AfterLifecycleEvent)
         "test.app",
         "instance-xyz",
         Exchange::ILifecycleManager::UNLOADED,
+        Exchange::ILifecycleManager::LOADING,
+        ""
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app",
+        "instance-xyz",
+        Exchange::ILifecycleManager::LOADING,
         Exchange::ILifecycleManager::INITIALIZING,
         ""
     );
@@ -486,8 +522,15 @@ TEST_F(LifecycleDelegateTest, AGC_L1_184_DispatchLastIntent_WithIntent)
         "test.app",
         "instance-abc",
         Exchange::ILifecycleManager::UNLOADED,
-        Exchange::ILifecycleManager::INITIALIZING,
+        Exchange::ILifecycleManager::LOADING,
         "playback://content/123"
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app",
+        "instance-abc",
+        Exchange::ILifecycleManager::LOADING,
+        Exchange::ILifecycleManager::INITIALIZING,
+        ""
     );
 
     const auto ctx = MakeContext("test.app");
@@ -506,6 +549,13 @@ TEST_F(LifecycleDelegateTest, AGC_L1_185_Lifecycle2State_AfterLifecycleEvent)
         "test.app",
         "instance-xyz",
         Exchange::ILifecycleManager::UNLOADED,
+        Exchange::ILifecycleManager::LOADING,
+        ""
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app",
+        "instance-xyz",
+        Exchange::ILifecycleManager::LOADING,
         Exchange::ILifecycleManager::INITIALIZING,
         ""
     );
@@ -527,8 +577,15 @@ TEST_F(LifecycleDelegateTest, AGC_L1_186_GetLastIntent_WithIntent)
         "test.app",
         "instance-abc",
         Exchange::ILifecycleManager::UNLOADED,
-        Exchange::ILifecycleManager::INITIALIZING,
+        Exchange::ILifecycleManager::LOADING,
         "search://query=testing"
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app",
+        "instance-abc",
+        Exchange::ILifecycleManager::LOADING,
+        Exchange::ILifecycleManager::INITIALIZING,
+        ""
     );
 
     const auto ctx = MakeContext("test.app");
@@ -589,8 +646,15 @@ TEST_F(LifecycleDelegateTest, AGC_L1_203_SetIntent_EmptyPayload_NoOverwrite)
         "test.app",
         "instance-setintent",
         Exchange::ILifecycleManager::UNLOADED,
-        Exchange::ILifecycleManager::INITIALIZING,
+        Exchange::ILifecycleManager::LOADING,
         "playback://original/intent"
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app",
+        "instance-setintent",
+        Exchange::ILifecycleManager::LOADING,
+        Exchange::ILifecycleManager::INITIALIZING,
+        ""
     );
 
     // Call setintent with empty payload - should no-op and not overwrite
@@ -615,8 +679,15 @@ TEST_F(LifecycleDelegateTest, AGC_L1_204_SetIntent_NullStringPayload_NoOverwrite
         "test.app",
         "instance-nulltest",
         Exchange::ILifecycleManager::UNLOADED,
-        Exchange::ILifecycleManager::INITIALIZING,
+        Exchange::ILifecycleManager::LOADING,
         "search://original/query"
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app",
+        "instance-nulltest",
+        Exchange::ILifecycleManager::LOADING,
+        Exchange::ILifecycleManager::INITIALIZING,
+        ""
     );
 
     // Call setintent with literal "null" string - should no-op and not overwrite
@@ -725,6 +796,12 @@ TEST_F(LifecycleDelegateTest, AGC_L1_190_LifecycleNotification_ActiveState_Dispa
     capturedNotification->OnAppLifecycleStateChanged(
         "test.app", "instance-001",
         Exchange::ILifecycleManager::UNLOADED,
+        Exchange::ILifecycleManager::LOADING,
+        ""
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app", "instance-001",
+        Exchange::ILifecycleManager::LOADING,
         Exchange::ILifecycleManager::INITIALIZING,
         ""
     );
@@ -753,6 +830,12 @@ TEST_F(LifecycleDelegateTest, AGC_L1_191_LifecycleNotification_PausedState)
     capturedNotification->OnAppLifecycleStateChanged(
         "test.app", "instance-002",
         Exchange::ILifecycleManager::UNLOADED,
+        Exchange::ILifecycleManager::LOADING,
+        ""
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app", "instance-002",
+        Exchange::ILifecycleManager::LOADING,
         Exchange::ILifecycleManager::INITIALIZING,
         ""
     );
@@ -780,6 +863,12 @@ TEST_F(LifecycleDelegateTest, AGC_L1_192_LifecycleNotification_SuspendedState)
     capturedNotification->OnAppLifecycleStateChanged(
         "test.app", "instance-003",
         Exchange::ILifecycleManager::UNLOADED,
+        Exchange::ILifecycleManager::LOADING,
+        ""
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app", "instance-003",
+        Exchange::ILifecycleManager::LOADING,
         Exchange::ILifecycleManager::INITIALIZING,
         ""
     );
@@ -806,6 +895,12 @@ TEST_F(LifecycleDelegateTest, AGC_L1_193_LifecycleNotification_TerminatingState)
     capturedNotification->OnAppLifecycleStateChanged(
         "test.app", "instance-004",
         Exchange::ILifecycleManager::UNLOADED,
+        Exchange::ILifecycleManager::LOADING,
+        ""
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app", "instance-004",
+        Exchange::ILifecycleManager::LOADING,
         Exchange::ILifecycleManager::INITIALIZING,
         ""
     );
@@ -832,8 +927,14 @@ TEST_F(LifecycleDelegateTest, AGC_L1_194_LifecycleNotification_ActiveWithIntent_
     capturedNotification->OnAppLifecycleStateChanged(
         "test.app", "instance-005",
         Exchange::ILifecycleManager::UNLOADED,
-        Exchange::ILifecycleManager::INITIALIZING,
+        Exchange::ILifecycleManager::LOADING,
         "playback://video/456"
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app", "instance-005",
+        Exchange::ILifecycleManager::LOADING,
+        Exchange::ILifecycleManager::INITIALIZING,
+        ""
     );
 
     // Transition to ACTIVE triggers DispatchLastKnownIntent
@@ -919,6 +1020,12 @@ TEST_F(LifecycleDelegateTest, AGC_L1_198_OnFocus_DispatchesFocusedChanged_And_Fo
     capturedNotification->OnAppLifecycleStateChanged(
         "test.app", "instance-focus-001",
         Exchange::ILifecycleManager::UNLOADED,
+        Exchange::ILifecycleManager::LOADING,
+        ""
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app", "instance-focus-001",
+        Exchange::ILifecycleManager::LOADING,
         Exchange::ILifecycleManager::INITIALIZING,
         ""
     );
@@ -963,6 +1070,12 @@ TEST_F(LifecycleDelegateTest, AGC_L1_199_OnBlur_DispatchesFocusedChanged_And_Bac
     capturedNotification->OnAppLifecycleStateChanged(
         "test.app", "instance-blur-001",
         Exchange::ILifecycleManager::UNLOADED,
+        Exchange::ILifecycleManager::LOADING,
+        ""
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app", "instance-blur-001",
+        Exchange::ILifecycleManager::LOADING,
         Exchange::ILifecycleManager::INITIALIZING,
         ""
     );
@@ -1015,6 +1128,12 @@ TEST_F(LifecycleDelegateTest, AGC_L1_200_Terminating_DispatchesOnUnloading)
     capturedNotification->OnAppLifecycleStateChanged(
         "test.app", "instance-term-001",
         Exchange::ILifecycleManager::UNLOADED,
+        Exchange::ILifecycleManager::LOADING,
+        ""
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app", "instance-term-001",
+        Exchange::ILifecycleManager::LOADING,
         Exchange::ILifecycleManager::INITIALIZING,
         ""
     );
@@ -1134,8 +1253,14 @@ TEST_F(LifecycleDelegateTest, AGC_L1_204_ActionsIntent_ReturnsIntentIdAndIntent)
     capturedNotification->OnAppLifecycleStateChanged(
         "test.app", "instance-ai-001",
         Exchange::ILifecycleManager::UNLOADED,
-        Exchange::ILifecycleManager::INITIALIZING,
+        Exchange::ILifecycleManager::LOADING,
         "{\"action\":\"navigate\"}"
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app", "instance-ai-001",
+        Exchange::ILifecycleManager::LOADING,
+        Exchange::ILifecycleManager::INITIALIZING,
+        ""
     );
 
     const auto ctx = MakeContext("test.app");
@@ -1189,8 +1314,14 @@ TEST_F(LifecycleDelegateTest, AGC_L1_207_ActionsOnIntent_EmittedWhenIntentUpdate
     capturedNotification->OnAppLifecycleStateChanged(
         "test.app", "instance-ev-001",
         Exchange::ILifecycleManager::UNLOADED,
-        Exchange::ILifecycleManager::INITIALIZING,
+        Exchange::ILifecycleManager::LOADING,
         "{\"action\":\"search\"}"
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app", "instance-ev-001",
+        Exchange::ILifecycleManager::LOADING,
+        Exchange::ILifecycleManager::INITIALIZING,
+        ""
     );
 
     // Subscribe an emitter for Actions.onIntent
@@ -1222,8 +1353,14 @@ TEST_F(LifecycleDelegateTest, AGC_L1_207a_ActionsOnIntent_NotEmittedWhenIntentNo
     capturedNotification->OnAppLifecycleStateChanged(
         "test.app", "instance-ev-002",
         Exchange::ILifecycleManager::UNLOADED,
-        Exchange::ILifecycleManager::INITIALIZING,
+        Exchange::ILifecycleManager::LOADING,
         "{\"action\":\"search\"}"
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app", "instance-ev-002",
+        Exchange::ILifecycleManager::LOADING,
+        Exchange::ILifecycleManager::INITIALIZING,
+        ""
     );
 
     auto lifecycleDelegate = plugin.mDelegate->getLifecycleDelegate();
@@ -1253,8 +1390,14 @@ TEST_F(LifecycleDelegateTest, AGC_L1_207b_ActionsOnIntent_EmittedOnHibernationRe
     capturedNotification->OnAppLifecycleStateChanged(
         "test.app", "instance-hib-001",
         Exchange::ILifecycleManager::UNLOADED,
-        Exchange::ILifecycleManager::INITIALIZING,
+        Exchange::ILifecycleManager::LOADING,
         "{\"action\":\"search\"}"
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app", "instance-hib-001",
+        Exchange::ILifecycleManager::LOADING,
+        Exchange::ILifecycleManager::INITIALIZING,
+        ""
     );
 
     // Transition to ACTIVE
@@ -1314,8 +1457,14 @@ TEST_F(LifecycleDelegateTest, AGC_L1_208_LifecycleDeliveredBeforeDiscoveryNaviga
     capturedNotification->OnAppLifecycleStateChanged(
         "test.app", "instance-order-001",
         Exchange::ILifecycleManager::UNLOADED,
-        Exchange::ILifecycleManager::INITIALIZING,
+        Exchange::ILifecycleManager::LOADING,
         "{\"action\":\"search\"}"
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app", "instance-order-001",
+        Exchange::ILifecycleManager::LOADING,
+        Exchange::ILifecycleManager::INITIALIZING,
+        ""
     );
 
     auto lifecycleDelegate = plugin.mDelegate->getLifecycleDelegate();
@@ -1447,6 +1596,12 @@ TEST_F(LifecycleDelegateTest, AGC_L1_210_INITIALIZING_CallsResumeTraffic_StaleCl
     capturedNotification->OnAppLifecycleStateChanged(
         "test.app", "instance-hib-210",
         Exchange::ILifecycleManager::UNLOADED,
+        Exchange::ILifecycleManager::LOADING,
+        ""
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app", "instance-hib-210",
+        Exchange::ILifecycleManager::LOADING,
         Exchange::ILifecycleManager::INITIALIZING,
         ""
     );
@@ -1474,6 +1629,12 @@ TEST_F(LifecycleDelegateTest, AGC_L1_211_HibernatedToActive_ResumeTrafficBeforeD
     capturedNotification->OnAppLifecycleStateChanged(
         "test.app", "instance-hib-211",
         Exchange::ILifecycleManager::UNLOADED,
+        Exchange::ILifecycleManager::LOADING,
+        ""
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app", "instance-hib-211",
+        Exchange::ILifecycleManager::LOADING,
         Exchange::ILifecycleManager::INITIALIZING,
         ""
     );
@@ -1536,6 +1697,12 @@ TEST_F(LifecycleDelegateTest, AGC_L1_212_ActiveToHibernated_SuspendTrafficAfterD
     capturedNotification->OnAppLifecycleStateChanged(
         "test.app", "instance-hib-212",
         Exchange::ILifecycleManager::UNLOADED,
+        Exchange::ILifecycleManager::LOADING,
+        ""
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app", "instance-hib-212",
+        Exchange::ILifecycleManager::LOADING,
         Exchange::ILifecycleManager::INITIALIZING,
         ""
     );
@@ -1589,6 +1756,12 @@ TEST_F(LifecycleDelegateTest, AGC_L1_213_NoGuardSet_HibernationTransition_NoCras
     capturedNotification->OnAppLifecycleStateChanged(
         "test.app", "instance-hib-213",
         Exchange::ILifecycleManager::UNLOADED,
+        Exchange::ILifecycleManager::LOADING,
+        ""
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app", "instance-hib-213",
+        Exchange::ILifecycleManager::LOADING,
         Exchange::ILifecycleManager::INITIALIZING,
         ""
     );
@@ -1635,6 +1808,12 @@ TEST_F(LifecycleDelegateTest, AGC_L1_214_SetSessionGuard_Nullptr_ClearsGuard_NoC
     capturedNotification->OnAppLifecycleStateChanged(
         "test.app", "instance-hib-214",
         Exchange::ILifecycleManager::UNLOADED,
+        Exchange::ILifecycleManager::LOADING,
+        ""
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app", "instance-hib-214",
+        Exchange::ILifecycleManager::LOADING,
         Exchange::ILifecycleManager::INITIALIZING,
         ""
     );
@@ -1691,6 +1870,12 @@ TEST_F(LifecycleDelegateTest, AGC_L1_215_MultipleHibernationCycles_CorrectGuardC
     capturedNotification->OnAppLifecycleStateChanged(
         "test.app", "instance-hib-215",
         Exchange::ILifecycleManager::UNLOADED,
+        Exchange::ILifecycleManager::LOADING,
+        ""
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app", "instance-hib-215",
+        Exchange::ILifecycleManager::LOADING,
         Exchange::ILifecycleManager::INITIALIZING,
         ""
     );
@@ -1762,12 +1947,18 @@ TEST_F(LifecycleDelegateTest, AGC_L1_235_LifecycleNotification_NullNavigationInt
     // OnAppLifecycleStateChanged with navigationIntent="null" must not overwrite a stored intent.
     ASSERT_NE(capturedNotification, nullptr);
 
-    // First store a valid intent via INITIALIZING
+    // First store a valid intent via LOADING
     capturedNotification->OnAppLifecycleStateChanged(
         "test.app", "instance-nullnav-001",
         Exchange::ILifecycleManager::UNLOADED,
-        Exchange::ILifecycleManager::INITIALIZING,
+        Exchange::ILifecycleManager::LOADING,
         "{\"action\":\"play\"}"
+    );
+    capturedNotification->OnAppLifecycleStateChanged(
+        "test.app", "instance-nullnav-001",
+        Exchange::ILifecycleManager::LOADING,
+        Exchange::ILifecycleManager::INITIALIZING,
+        ""
     );
 
     // Now fire ACTIVE with navigationIntent="null" — should be ignored
