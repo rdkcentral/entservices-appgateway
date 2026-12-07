@@ -22,12 +22,14 @@
 
 #include <mutex>
 #include <map>
+#include <cstdint>
 
 using namespace WPEFramework;
 
 #define FIREBOLT_ERROR_NOT_SUPPORTED (-50100)
 #define FIREBOLT_ERROR_NOT_AVAILABLE (-50200)
 #define FIREBOLT_ERROR_NOT_PERMITTED (-40300)
+#define FIREBOLT_ERROR_WRONG_DEVICE_CLASS (-50120)
 
 
 class JListenRequest: public Core::JSON::Container {
@@ -134,6 +136,15 @@ class ErrorUtils {
         std::string errorMessage;
         Core::JSONRPC::Message::Info info;
         info.SetError(errorCode);
+        info.Text = message;
+        info.ToString(errorMessage);
+        return errorMessage;
+    }
+
+    static std::string GetCustomFireboltError(const int32_t errorCode, const std::string& message) {
+        std::string errorMessage;
+        Core::JSONRPC::Message::Info info;
+        info.Code = errorCode;
         info.Text = message;
         info.ToString(errorMessage);
         return errorMessage;
