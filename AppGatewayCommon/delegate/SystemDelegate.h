@@ -1769,7 +1769,6 @@ public:
         if (nullptr == _shell)
         {
             LOGERR("SystemDelegate: shell is null for GetDisplayConnected");
-            ErrorUtils::CustomInitialize("SystemDelegate not available", result);
             return Core::ERROR_UNAVAILABLE;
         }
 
@@ -1777,7 +1776,6 @@ public:
         if (nullptr == connProps)
         {
             LOGWARN("SystemDelegate: IConnectionProperties unavailable for connected (no display or plugin absent)");
-            ErrorUtils::CustomInitialize("DisplayInfo not available", result);
             return Core::ERROR_GENERAL;
         }
 
@@ -1788,7 +1786,6 @@ public:
         if (Core::ERROR_NONE != rc)
         {
             LOGWARN("SystemDelegate: IConnectionProperties Connected() failed rc=%u", rc);
-            ErrorUtils::CustomInitialize("DisplayInfo not available", result);
             return Core::ERROR_GENERAL;
         }
 
