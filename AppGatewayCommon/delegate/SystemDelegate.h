@@ -1776,7 +1776,7 @@ public:
         if (nullptr == connProps)
         {
             LOGWARN("SystemDelegate: IConnectionProperties unavailable for connected (no display or plugin absent)");
-            return Core::ERROR_NONE;
+            return Core::ERROR_GENERAL;
         }
 
         bool connected = false;
@@ -1786,7 +1786,7 @@ public:
         if (Core::ERROR_NONE != rc)
         {
             LOGWARN("SystemDelegate: IConnectionProperties Connected() failed rc=%u", rc);
-            return Core::ERROR_NONE;
+            return Core::ERROR_GENERAL;
         }
 
         result = connected ? "true" : "false";
