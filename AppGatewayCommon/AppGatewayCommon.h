@@ -146,6 +146,8 @@ namespace WPEFramework {
             Core::hresult GetVideoOutputDynamicRange(string &result /* @out */);
             Core::hresult GetVideoOutputQuantizationRange(string &result /* @out */);
             Core::hresult GetDolbyAtmosExperience(string &result /* @out */);
+            Core::hresult GetAudioVolume(const string& payload, string &result /* @out */);
+            Core::hresult GetAudioMuted(const string& payload, string &result /* @out */);
             // Helper methods for Device info APIs - called by HandleAppGatewayRequest
             Core::hresult GetDeviceChipsetId(string &result /* @out */);
             Core::hresult GetDeviceClass(string &result /* @out */);
