@@ -238,6 +238,22 @@
             "alias": "org.rdk.AppGatewayCommon",
             "useComRpc": true
         },
+        "audio.volume": {
+            "alias": "org.rdk.AppGatewayCommon",
+            "useComRpc": true
+        },
+        "audio.mute": {
+            "alias": "org.rdk.AppGatewayCommon",
+            "useComRpc": true
+        },
+        "audio.onvolumechanged": {
+            "alias": "org.rdk.AppGatewayCommon",
+            "event": "Audio.onVolumeChanged"
+        },
+        "audio.onmutechanged": {
+            "alias": "org.rdk.AppGatewayCommon",
+            "event": "Audio.onMuteChanged"
+        },
         "device.dolbyatmosexperienceavailable": {
             "alias": "org.rdk.AppGatewayCommon",
             "useComRpc": true

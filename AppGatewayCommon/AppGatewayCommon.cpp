@@ -216,6 +216,12 @@ namespace Plugin {
         { "device.audio", [](AppGatewayCommon* self, const Exchange::GatewayContext&, const std::string&, std::string& result) {
             return self->GetAudio(result);
         }},
+        { "audio.volume", [](AppGatewayCommon* self, const Exchange::GatewayContext&, const std::string& payload, std::string& result) {
+            return self->GetAudioVolume(payload, result);
+        }},
+        { "audio.mute", [](AppGatewayCommon* self, const Exchange::GatewayContext&, const std::string& payload, std::string& result) {
+            return self->GetAudioMuted(payload, result);
+        }},
         { "videooutput.resolution", [](AppGatewayCommon* self, const Exchange::GatewayContext&, const std::string&, std::string& result) {
             return self->GetVideoOutputResolution(result);
         }},
@@ -420,6 +426,9 @@ namespace Plugin {
         }},
         {"presentation.focused", [](AppGatewayCommon* self, const Exchange::GatewayContext& ctx, const std::string& payload, std::string& result) {
             return self->GetPresentationFocused(ctx, payload, result);
+        }},
+        {"commoninternal.focusstate", [](AppGatewayCommon* self, const Exchange::GatewayContext& ctx, const std::string& payload, std::string& result) {
+            return self->GetFocusPolicyState(ctx, payload, result);
         }},
         { "parentalcontrol.pincontrol", [](AppGatewayCommon* self, const Exchange::GatewayContext&, const std::string&, std::string& result) {
             return self->GetPinControl(result);
@@ -1508,6 +1517,60 @@ Core::hresult AppGatewayCommon::SpeechSynthesisSpeak(const Exchange::GatewayCont
             return avOutputDelegate->GetDolbyAtmosExperience(result);
         }
 
+        Core::hresult AppGatewayCommon::GetAudioVolume(const string& payload, string &result)
+        {
+            LOGINFO("GetAudioVolume AppGatewayCommon");
+            auto delegate = GetDelegateSafe();
+            if (!delegate) {
+                result.clear();
+                return Core::ERROR_UNAVAILABLE;
+            }
+
+            auto avOutputDelegate = delegate->getAvOutputDelegate();
+            if (!avOutputDelegate) {
+                result.clear();
+                return Core::ERROR_UNAVAILABLE;
+            }
+
+            std::string audioPort;
+            Core::JSON::VariantContainer params;
+            if (params.FromString(payload) && params.HasLabel("audioPort")) {
+                const auto& port = params.Get("audioPort");
+                if (port.Content() == Core::JSON::Variant::type::STRING) {
+                    audioPort = port.String();
+                }
+            }
+
+            return avOutputDelegate->GetVolume(audioPort, result);
+        }
+
+        Core::hresult AppGatewayCommon::GetAudioMuted(const string& payload, string &result)
+        {
+            LOGINFO("GetAudioMuted AppGatewayCommon");
+            auto delegate = GetDelegateSafe();
+            if (!delegate) {
+                result.clear();
+                return Core::ERROR_UNAVAILABLE;
+            }
+
+            auto avOutputDelegate = delegate->getAvOutputDelegate();
+            if (!avOutputDelegate) {
+                result.clear();
+                return Core::ERROR_UNAVAILABLE;
+            }
+
+            std::string audioPort;
+            Core::JSON::VariantContainer params;
+            if (params.FromString(payload) && params.HasLabel("audioPort")) {
+                const auto& port = params.Get("audioPort");
+                if (port.Content() == Core::JSON::Variant::type::STRING) {
+                    audioPort = port.String();
+                }
+            }
+
+            return avOutputDelegate->GetMuted(audioPort, result);
+        }
+
         template <typename DelegateType, typename LifecycleType, typename Func, typename... Args>
         Core::hresult InvokeLifecycleDelegate(const std::shared_ptr<DelegateType>& delegate,
                                             std::shared_ptr<LifecycleType> (DelegateType::*getLifecycleDelegate)() const,
@@ -1592,6 +1655,11 @@ Core::hresult AppGatewayCommon::SpeechSynthesisSpeak(const Exchange::GatewayCont
         Core::hresult AppGatewayCommon::GetPresentationFocused(const Exchange::GatewayContext& ctx, const std::string& payload, std::string& result)
         {
             return InvokeLifecycleDelegate(GetDelegateSafe(), &SettingsDelegate::getLifecycleDelegate, &LifecycleDelegate::GetPresentationFocused, ctx, payload, result);
+        }
+
+        Core::hresult AppGatewayCommon::GetFocusPolicyState(const Exchange::GatewayContext& ctx, const std::string& payload, std::string& result)
+        {
+            return InvokeLifecycleDelegate(GetDelegateSafe(), &SettingsDelegate::getLifecycleDelegate, &LifecycleDelegate::GetFocusPolicyState, ctx, payload, result);
         }
 
         Core::hresult AppGatewayCommon::SetIntent(const Exchange::GatewayContext& ctx, const std::string& payload, std::string& result)

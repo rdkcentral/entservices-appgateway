@@ -54,6 +54,8 @@ extern uint32_t Test_HandleRequest_VideoOutputColorimetry();
 extern uint32_t Test_HandleRequest_VideoOutputDynamicRange();
 extern uint32_t Test_HandleRequest_VideoOutputQuantizationRange();
 extern uint32_t Test_HandleRequest_DeviceDolbyAtmosExperience();
+extern uint32_t Test_HandleRequest_AudioVolume();
+extern uint32_t Test_HandleRequest_AudioMuted();
 extern uint32_t Test_HandleRequest_VoiceGuidanceEnabled();
 extern uint32_t Test_HandleRequest_VoiceGuidanceNavigationHints();
 extern uint32_t Test_HandleRequest_VoiceGuidanceSettings_NonRDK8();
@@ -123,6 +125,9 @@ extern uint32_t Test_HandleRequest_SetPrefAudioLangs_ValidArray();
 extern uint32_t Test_HandleRequest_PresentationFocused_Routed();
 extern uint32_t Test_HandleRequest_PresentationFocused_ResultIsBooleanString();
 extern uint32_t Test_HandleRequest_PresentationFocused_CaseInsensitive();
+extern uint32_t Test_HandleRequest_CommonInternalFocusState_Routed();
+extern uint32_t Test_HandleRequest_CommonInternalFocusState_ResultIsBooleanString();
+extern uint32_t Test_HandleRequest_CommonInternalFocusState_CaseInsensitive();
 
 // AppGatewayCommon_routing_test.cpp (texttospeech.speak tests)
 extern uint32_t Test_HandleRequest_TextToSpeechSpeak_ValidPayload();
@@ -166,6 +171,8 @@ extern uint32_t Test_HandleAppEventNotifier_VideoOutputPortOnlyTeardown_NoCrash(
 extern uint32_t Test_HandleAppEventNotifier_VideoOutputHdcpOnlyTeardown_NoCrash();
 extern uint32_t Test_HandleAppEventNotifier_VideoOutputCecOnlyTeardown_NoCrash();
 extern uint32_t Test_HandleAppEventNotifier_DolbyAtmosEvent_ListenTrue();
+extern uint32_t Test_HandleAppEventNotifier_AudioVolumeChangedEvent_ListenTrue();
+extern uint32_t Test_HandleAppEventNotifier_AudioMuteChangedEvent_ListenTrue();
 
 // AppGatewayCommon_display_test.cpp
 extern uint32_t Test_HandleRequest_DisplayEdid_NoDisplay();
@@ -249,6 +256,8 @@ int main()
         { "HandleRequest_VideoOutputDynamicRange",          Test_HandleRequest_VideoOutputDynamicRange },
         { "HandleRequest_VideoOutputQuantizationRange",     Test_HandleRequest_VideoOutputQuantizationRange },
         { "HandleRequest_DeviceDolbyAtmosExperience",     Test_HandleRequest_DeviceDolbyAtmosExperience },
+        { "HandleRequest_AudioVolume",                    Test_HandleRequest_AudioVolume },
+        { "HandleRequest_AudioMuted",                     Test_HandleRequest_AudioMuted },
         { "HandleRequest_VoiceGuidanceEnabled",           Test_HandleRequest_VoiceGuidanceEnabled },
         { "HandleRequest_VoiceGuidanceNavigationHints",   Test_HandleRequest_VoiceGuidanceNavigationHints },
         { "HandleRequest_VoiceGuidanceSettings_NonRDK8",  Test_HandleRequest_VoiceGuidanceSettings_NonRDK8 },
@@ -286,6 +295,9 @@ int main()
         { "HandleRequest_PresentationFocused_Routed",             Test_HandleRequest_PresentationFocused_Routed },
         { "HandleRequest_PresentationFocused_ResultIsBooleanStr", Test_HandleRequest_PresentationFocused_ResultIsBooleanString },
         { "HandleRequest_PresentationFocused_CaseInsensitive",    Test_HandleRequest_PresentationFocused_CaseInsensitive },
+        { "HandleRequest_CommonInternalFocusState_Routed",             Test_HandleRequest_CommonInternalFocusState_Routed },
+        { "HandleRequest_CommonInternalFocusState_ResultIsBooleanStr", Test_HandleRequest_CommonInternalFocusState_ResultIsBooleanString },
+        { "HandleRequest_CommonInternalFocusState_CaseInsensitive",    Test_HandleRequest_CommonInternalFocusState_CaseInsensitive },
         // --- texttospeech.speak tests ---
         { "HandleRequest_TextToSpeechSpeak_ValidPayload",        Test_HandleRequest_TextToSpeechSpeak_ValidPayload },
         { "HandleRequest_TextToSpeechSpeak_EmptyPayload",        Test_HandleRequest_TextToSpeechSpeak_EmptyPayload },
@@ -354,6 +366,8 @@ int main()
         { "EventNotifier_VOHdcpOnlyTeardown_NoCrash", Test_HandleAppEventNotifier_VideoOutputHdcpOnlyTeardown_NoCrash },
         { "EventNotifier_VOCecOnlyTeardown_NoCrash", Test_HandleAppEventNotifier_VideoOutputCecOnlyTeardown_NoCrash },
         { "EventNotifier_DolbyAtmosEvent_ListenTrue",     Test_HandleAppEventNotifier_DolbyAtmosEvent_ListenTrue },
+        { "EventNotifier_AudioVolumeChangedEvent_ListenTrue", Test_HandleAppEventNotifier_AudioVolumeChangedEvent_ListenTrue },
+        { "EventNotifier_AudioMuteChangedEvent_ListenTrue", Test_HandleAppEventNotifier_AudioMuteChangedEvent_ListenTrue },
         // --- Display tests (AGC_L0_098–AGC_L0_107) ---
         { "DisplayEdid_NoDisplay",                        Test_HandleRequest_DisplayEdid_NoDisplay },
         { "DisplayEdid_CaseInsensitive",                  Test_HandleRequest_DisplayEdid_CaseInsensitive },

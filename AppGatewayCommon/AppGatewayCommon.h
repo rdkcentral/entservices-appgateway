@@ -146,6 +146,8 @@ namespace WPEFramework {
             Core::hresult GetVideoOutputDynamicRange(string &result /* @out */);
             Core::hresult GetVideoOutputQuantizationRange(string &result /* @out */);
             Core::hresult GetDolbyAtmosExperience(string &result /* @out */);
+            Core::hresult GetAudioVolume(const string& payload, string &result /* @out */);
+            Core::hresult GetAudioMuted(const string& payload, string &result /* @out */);
             // Helper methods for Device info APIs - called by HandleAppGatewayRequest
             Core::hresult GetDeviceChipsetId(string &result /* @out */);
             Core::hresult GetDeviceClass(string &result /* @out */);
@@ -170,6 +172,7 @@ namespace WPEFramework {
             Core::hresult ActionsStart(const Exchange::GatewayContext& ctx, const std::string& payload, std::string& result);
             Core::hresult ActionsIntent(const Exchange::GatewayContext& ctx, const std::string& payload, std::string& result);
             Core::hresult GetPresentationFocused(const Exchange::GatewayContext& ctx, const std::string& payload, std::string &result /* @out */);
+            Core::hresult GetFocusPolicyState(const Exchange::GatewayContext& ctx, const std::string& payload, std::string &result /* @out */);
             Core::hresult SetIntent(const Exchange::GatewayContext& ctx, const std::string& payload, std::string& result);
             
             bool SubmitEventRegistration(Exchange::IAppNotificationHandler::IEmitter* cb,
