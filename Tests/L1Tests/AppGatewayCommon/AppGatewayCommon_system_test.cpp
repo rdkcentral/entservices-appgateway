@@ -1275,12 +1275,12 @@ TEST_F(SystemDelegateTest, AGC_L1_192_GetAudioMuted_TrueFalseAndPortForwarding)
     const auto ctx = MakeContext();
     string result;
 
-    auto rc = plugin.HandleAppGatewayRequest(ctx, "audio.muted", R"({"audioPort":"SPDIF0"})", result);
+    auto rc = plugin.HandleAppGatewayRequest(ctx, "audio.mute", R"({"audioPort":"SPDIF0"})", result);
     EXPECT_EQ(Core::ERROR_NONE, rc);
     EXPECT_EQ("true", result);
     EXPECT_EQ("SPDIF0", firstRequestedPort);
 
-    rc = plugin.HandleAppGatewayRequest(ctx, "audio.muted", "{}", result);
+    rc = plugin.HandleAppGatewayRequest(ctx, "audio.mute", "{}", result);
     EXPECT_EQ(Core::ERROR_NONE, rc);
     EXPECT_EQ("false", result);
     EXPECT_TRUE(secondRequestedPort.empty());
@@ -1306,7 +1306,7 @@ TEST_F(SystemDelegateTest, AGC_L1_194_GetAudioMuted_BackendFailure)
 
     const auto ctx = MakeContext();
     string result;
-    const auto rc = plugin.HandleAppGatewayRequest(ctx, "audio.muted", "{}", result);
+    const auto rc = plugin.HandleAppGatewayRequest(ctx, "audio.mute", "{}", result);
 
     EXPECT_EQ(Core::ERROR_GENERAL, rc);
     EXPECT_TRUE(result.empty());
