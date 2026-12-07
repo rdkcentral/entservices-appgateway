@@ -201,10 +201,10 @@ uint32_t Test_HandleRequest_AudioVolume()
 }
 
 // TEST_ID: AGC_L0_026C
-// Handler-map getter: audio.muted
+// Handler-map getter: audio.mute
 uint32_t Test_HandleRequest_AudioMuted()
 {
-    return DelegateGetterTest("audio.muted");
+    return DelegateGetterTest("audio.mute");
 }
 
 // TEST_ID: AGC_L0_027
