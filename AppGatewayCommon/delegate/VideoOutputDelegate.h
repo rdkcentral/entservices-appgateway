@@ -31,6 +31,7 @@
 #include "BaseEventDelegate.h"
 #include "SharedOwnerChannel.h"
 #include "UtilsController.h"
+#include "UtilsFirebolt.h"
 #include "UtilsJsonrpcDirectLink.h"
 #include "UtilsLogging.h"
 #include "StringUtils.h"
@@ -249,7 +250,7 @@ public:
         //To handle the TV Panel usecases
         if (true == isTVPanel())
         {
-            result = "\"Wrong device class\"";
+            result = ErrorUtils::GetCustomFireboltError(FIREBOLT_ERROR_WRONG_DEVICE_CLASS, "Wrong device class");
             return Core::ERROR_UNAVAILABLE;
         }
         auto link = AcquireLink(HDMICECSOURCE_CALLSIGN);
