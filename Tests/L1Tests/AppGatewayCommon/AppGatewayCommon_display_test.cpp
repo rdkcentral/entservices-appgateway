@@ -29,6 +29,7 @@
 #include <atomic>
 #include <condition_variable>
 #include <future>
+#include <mutex>
 #include <thread>
 #include <chrono>
 
@@ -244,6 +245,7 @@ protected:
     NiceMock<ServiceMock>        service;
     NiceMock<MockConnectionProperties>* connProps { nullptr };
     NiceMock<MockDisplayProperties>*    dispProps { nullptr };
+    std::atomic<Exchange::IConnectionProperties::INotification*> displayConnectionNotification { nullptr };
     Core::Sink<MockJSONRPC::MockLocalDispatcher> displaySettingsDisp;
     Core::Sink<MockJSONRPC::MockLocalDispatcher> hdmiCecSourceDisp;
 
@@ -255,6 +257,13 @@ protected:
         ON_CALL(service, QueryInterfaceByCallsign(_, _))
             .WillByDefault(Return(nullptr));
 
+        ON_CALL(*connProps, Register(_))
+            .WillByDefault(Invoke([this](Exchange::IConnectionProperties::INotification* notification) {
+                displayConnectionNotification.store(notification, std::memory_order_release);
+                return Core::ERROR_NONE;
+            }));
+        ON_CALL(*connProps, Unregister(_))
+            .WillByDefault(Return(Core::ERROR_NONE));
         // Wire IConnectionProperties (edid, size, maxResolution) to "DisplayInfo"
         ON_CALL(service, QueryInterfaceByCallsign(Exchange::IConnectionProperties::ID, StrEq("DisplayInfo")))
             .WillByDefault(Invoke([this](uint32_t, const string&) -> void* {
@@ -1172,6 +1181,326 @@ TEST_F(DisplayDelegateTest, AGC_L1_191_VideoOutputDelegateRejectsWorkAfterShutdo
     delegate->OnActiveSourceStatusUpdated(params);
     delegate->OnConnectedVideoDisplaysUpdated(params);
     EXPECT_TRUE(delegate->_workerPool.Closed());
+}
+
+// ============================================================================
+// Display.connected tests
+// ============================================================================
+
+// TEST_ID: AGC_L1_166
+// Display.connected: DisplayInfo.Connected() returns true.
+TEST_F(DisplayDelegateTest, AGC_L1_166_DisplayConnected_True)
+{
+    ON_CALL(*connProps, Connected(_))
+        .WillByDefault(Invoke([](bool& out) { out = true; return Core::ERROR_NONE; }));
+
+    const auto ctx = MakeCtx();
+    string result;
+    const auto rc = plugin.HandleAppGatewayRequest(ctx, "display.connected", "{}", result);
+
+    EXPECT_EQ(Core::ERROR_NONE, rc);
+    EXPECT_EQ(result, "true");
+}
+
+// TEST_ID: AGC_L1_167
+// Display.connected: DisplayInfo.Connected() returns false.
+TEST_F(DisplayDelegateTest, AGC_L1_167_DisplayConnected_False)
+{
+    ON_CALL(*connProps, Connected(_))
+        .WillByDefault(Invoke([](bool& out) { out = false; return Core::ERROR_NONE; }));
+
+    const auto ctx = MakeCtx();
+    string result;
+    const auto rc = plugin.HandleAppGatewayRequest(ctx, "display.connected", "{}", result);
+
+    EXPECT_EQ(Core::ERROR_NONE, rc);
+    EXPECT_EQ(result, "false");
+}
+
+// TEST_ID: AGC_L1_168
+// Display.connected: DisplayInfo.Connected() fails with ERROR_GENERAL.
+TEST_F(DisplayDelegateTest, AGC_L1_168_DisplayConnected_Error)
+{
+    ON_CALL(*connProps, Connected(_))
+        .WillByDefault(Return(Core::ERROR_GENERAL));
+
+    const auto ctx = MakeCtx();
+    string result;
+    const auto rc = plugin.HandleAppGatewayRequest(ctx, "display.connected", "{}", result);
+
+    EXPECT_EQ(Core::ERROR_NONE, rc);
+    EXPECT_EQ(result, "false");
+}
+
+// TEST_ID: AGC_L1_169
+// Display.connected: DisplayInfo unavailable.
+TEST_F(DisplayDelegateTest, AGC_L1_169_DisplayConnected_Unavailable)
+{
+    // connProps mock not set up for this test, so QueryInterfaceByCallsign returns nullptr
+    NiceMock<ServiceMock> localService;
+    Core::Sink<AppGatewayCommon> localPlugin;
+    
+    ON_CALL(localService, QueryInterfaceByCallsign(_, _))
+        .WillByDefault(Return(nullptr));
+    
+    EXPECT_CALL(localService, AddRef()).Times(AnyNumber());
+    EXPECT_CALL(localService, Release()).Times(AnyNumber()).WillRepeatedly(Return(Core::ERROR_NONE));
+
+    const string err = localPlugin.Initialize(&localService);
+    ASSERT_TRUE(err.empty());
+
+    const auto ctx = MakeCtx();
+    string result;
+    const auto rc = localPlugin.HandleAppGatewayRequest(ctx, "display.connected", "{}", result);
+
+    EXPECT_EQ(Core::ERROR_NONE, rc);
+    EXPECT_EQ(result, "false");
+
+    localPlugin.Deinitialize(&localService);
+}
+
+static bool WaitForEmitterReferenceCount(MockEmitter* emitter, const uint32_t expected)
+{
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    do {
+        if (expected == emitter->ReferenceCountForTesting()) {
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    } while (std::chrono::steady_clock::now() < deadline);
+    return false;
+}
+
+// TEST_ID: AGC_L1_170
+// Display.onConnectedChanged: event registration through HandleAppEventNotifier.
+TEST_F(DisplayDelegateTest, AGC_L1_170_DisplayOnConnectedChanged_EventRegistration)
+{
+    // Event registration runs asynchronously. Keep a heap emitter alive until
+    // the SystemDelegate has retained it; a stack emitter can be destroyed
+    // before the worker reaches AddNotification().
+    auto* emitter = new MockEmitter();
+    emitter->AddRef();
+    bool status = false;
+    const auto rc = plugin.HandleAppEventNotifier(emitter, "display.onconnectedchanged", true, status);
+
+    EXPECT_EQ(Core::ERROR_NONE, rc);
+    EXPECT_TRUE(status);
+
+    const auto systemDelegate = plugin.mDelegate->getSystemDelegate();
+    ASSERT_NE(nullptr, systemDelegate);
+
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+    bool registered = false;
+    do {
+        auto emitters = systemDelegate->GetEmittersForNotification("display.onconnectedchanged");
+        registered = emitters.find(emitter) != emitters.end();
+        for (auto* registeredEmitter : emitters) {
+            registeredEmitter->Release();
+        }
+        if (registered) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    } while (std::chrono::steady_clock::now() < deadline);
+
+    ASSERT_TRUE(registered);
+
+    status = false;
+    ASSERT_EQ(Core::ERROR_NONE,
+              plugin.HandleAppEventNotifier(emitter, "display.onconnectedchanged", false, status));
+    ASSERT_TRUE(status);
+    bool stillRegistered = true;
+    const auto unregisterDeadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    do {
+        auto emitters = systemDelegate->GetEmittersForNotification("display.onconnectedchanged");
+        stillRegistered = emitters.find(emitter) != emitters.end();
+        for (auto* registeredEmitter : emitters) {
+            registeredEmitter->Release();
+        }
+        if (!stillRegistered) {
+            break;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    } while (std::chrono::steady_clock::now() < unregisterDeadline);
+
+    ASSERT_FALSE(stillRegistered);
+    ASSERT_TRUE(WaitForEmitterReferenceCount(emitter, 1));
+    emitter->Release();
+    delete emitter;
+}
+
+namespace {
+
+static bool WaitForDisplayEmitter(const std::shared_ptr<SystemDelegate>& delegate,
+                                  Exchange::IAppNotificationHandler::IEmitter* emitter,
+                                  const bool expected)
+{
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    do {
+        auto emitters = delegate->GetEmittersForNotification(SystemDelegate::EVENT_ON_DISPLAY_CONNECTED_CHANGED);
+        const bool found = emitters.find(emitter) != emitters.end();
+        for (auto* registeredEmitter : emitters) {
+            registeredEmitter->Release();
+        }
+        if (found == expected) {
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    } while (std::chrono::steady_clock::now() < deadline);
+    return false;
+}
+
+static bool WaitForDisplayInfoSubscription(const std::shared_ptr<SystemDelegate>& delegate,
+                                           const bool expected)
+{
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    do {
+        bool subscribed = false;
+        {
+            Core::SafeSyncType<Core::CriticalSection> lock(delegate->_displayInfoSubscriptionLock);
+            subscribed = delegate->_displayInfoSubscribed;
+        }
+        if (subscribed == expected) {
+            return true;
+        }
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    } while (std::chrono::steady_clock::now() < deadline);
+    return false;
+}
+
+static MockEmitter* CreateDisplayEmitter()
+{
+    auto* emitter = new MockEmitter();
+    emitter->AddRef(); // test-owned ref; registration is asynchronous
+    return emitter;
+}
+
+} // namespace
+
+// TEST_ID: AGC_L1_300
+// The DisplayInfo callback's connected=true state is dispatched as JSON value true.
+TEST_F(DisplayDelegateTest, AGC_L1_300_DisplayConnectionChanged_ConnectedPayload)
+{
+    auto* emitter = CreateDisplayEmitter();
+    auto delegate = plugin.mDelegate->getSystemDelegate();
+    ASSERT_NE(nullptr, delegate);
+
+    std::mutex emittedMutex;
+    std::condition_variable emittedCv;
+    bool emitted = false;
+    string emittedPayload;
+    EXPECT_CALL(*emitter, Emit(StrEq("Display.onConnectedChanged"), _, _))
+        .WillOnce(Invoke([&](const string&, const string& payload, const string&) {
+            {
+                std::lock_guard<std::mutex> lock(emittedMutex);
+                emittedPayload = payload;
+                emitted = true;
+            }
+            emittedCv.notify_one();
+        }));
+
+    bool status = false;
+    const auto rc = plugin.HandleAppEventNotifier(emitter, "display.onconnectedchanged", true, status);
+    ASSERT_EQ(Core::ERROR_NONE, rc);
+    ASSERT_TRUE(status);
+    ASSERT_TRUE(WaitForDisplayEmitter(delegate, emitter, true));
+    ASSERT_TRUE(WaitForDisplayInfoSubscription(delegate, true));
+    auto* notification = displayConnectionNotification.load(std::memory_order_acquire);
+    ASSERT_NE(nullptr, notification);
+
+    notification->DisplayConnectionChanged(true);
+    {
+        std::unique_lock<std::mutex> lock(emittedMutex);
+        ASSERT_TRUE(emittedCv.wait_for(lock, std::chrono::seconds(5), [&] { return emitted; }));
+    }
+    EXPECT_EQ("{\"value\":true}", emittedPayload);
+
+    status = false;
+    EXPECT_EQ(Core::ERROR_NONE,
+              plugin.HandleAppEventNotifier(emitter, "display.onconnectedchanged", false, status));
+    EXPECT_TRUE(status);
+    EXPECT_TRUE(WaitForDisplayEmitter(delegate, emitter, false));
+    ASSERT_TRUE(WaitForEmitterReferenceCount(emitter, 1));
+    emitter->Release();
+    delete emitter;
+}
+
+// TEST_ID: AGC_L1_301
+// The DisplayInfo callback's connected=false state is dispatched as JSON value false.
+TEST_F(DisplayDelegateTest, AGC_L1_301_DisplayConnectionChanged_DisconnectedPayload)
+{
+    auto* emitter = CreateDisplayEmitter();
+    auto delegate = plugin.mDelegate->getSystemDelegate();
+    ASSERT_NE(nullptr, delegate);
+
+    std::mutex emittedMutex;
+    std::condition_variable emittedCv;
+    bool emitted = false;
+    string emittedPayload;
+    EXPECT_CALL(*emitter, Emit(StrEq("Display.onConnectedChanged"), _, _))
+        .WillOnce(Invoke([&](const string&, const string& payload, const string&) {
+            {
+                std::lock_guard<std::mutex> lock(emittedMutex);
+                emittedPayload = payload;
+                emitted = true;
+            }
+            emittedCv.notify_one();
+        }));
+
+    bool status = false;
+    const auto rc = plugin.HandleAppEventNotifier(emitter, "display.onconnectedchanged", true, status);
+    ASSERT_EQ(Core::ERROR_NONE, rc);
+    ASSERT_TRUE(status);
+    ASSERT_TRUE(WaitForDisplayEmitter(delegate, emitter, true));
+    ASSERT_TRUE(WaitForDisplayInfoSubscription(delegate, true));
+    auto* notification = displayConnectionNotification.load(std::memory_order_acquire);
+    ASSERT_NE(nullptr, notification);
+
+    notification->DisplayConnectionChanged(false);
+    {
+        std::unique_lock<std::mutex> lock(emittedMutex);
+        ASSERT_TRUE(emittedCv.wait_for(lock, std::chrono::seconds(5), [&] { return emitted; }));
+    }
+    EXPECT_EQ("{\"value\":false}", emittedPayload);
+
+    status = false;
+    EXPECT_EQ(Core::ERROR_NONE,
+              plugin.HandleAppEventNotifier(emitter, "display.onconnectedchanged", false, status));
+    EXPECT_TRUE(status);
+    EXPECT_TRUE(WaitForDisplayEmitter(delegate, emitter, false));
+    ASSERT_TRUE(WaitForEmitterReferenceCount(emitter, 1));
+    emitter->Release();
+    delete emitter;
+}
+
+// TEST_ID: AGC_L1_302
+// Dispatching a connection event without an application listener is a no-op.
+TEST_F(DisplayDelegateTest, AGC_L1_302_DisplayConnectionChanged_NoEmitter)
+{
+    auto* emitter = CreateDisplayEmitter();
+    auto delegate = plugin.mDelegate->getSystemDelegate();
+    ASSERT_NE(nullptr, delegate);
+    EXPECT_CALL(*emitter, Emit(_, _, _)).Times(0);
+
+    bool status = false;
+    ASSERT_EQ(Core::ERROR_NONE,
+              plugin.HandleAppEventNotifier(emitter, "display.onconnectedchanged", true, status));
+    ASSERT_TRUE(status);
+    ASSERT_TRUE(WaitForDisplayEmitter(delegate, emitter, true));
+    ASSERT_TRUE(WaitForDisplayInfoSubscription(delegate, true));
+    auto* notification = displayConnectionNotification.load(std::memory_order_acquire);
+    ASSERT_NE(nullptr, notification);
+
+    status = false;
+    ASSERT_EQ(Core::ERROR_NONE,
+              plugin.HandleAppEventNotifier(emitter, "display.onconnectedchanged", false, status));
+    ASSERT_TRUE(status);
+    ASSERT_TRUE(WaitForDisplayEmitter(delegate, emitter, false));
+    notification->DisplayConnectionChanged(true);
+    EXPECT_FALSE(delegate->Dispatch(SystemDelegate::EVENT_ON_DISPLAY_CONNECTED_CHANGED, "{\"value\":true}"));
+    ASSERT_TRUE(WaitForEmitterReferenceCount(emitter, 1));
+    emitter->Release();
+    delete emitter;
 }
 
 } // anonymous namespace
