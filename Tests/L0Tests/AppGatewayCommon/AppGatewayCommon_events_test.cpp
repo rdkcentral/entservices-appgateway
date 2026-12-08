@@ -373,6 +373,44 @@ uint32_t Test_HandleAppEventNotifier_DolbyAtmosEvent_ListenTrue()
     return tr.failures;
 }
 
+// TEST_ID: AGC_L0_097B
+// AvOutputDelegate registration path: audio.onvolumechanged listen=true.
+uint32_t Test_HandleAppEventNotifier_AudioVolumeChangedEvent_ListenTrue()
+{
+    TestResult tr;
+    PluginAndService& ps = SharedFixture::instance().ps();
+    QIGuard<Exchange::IAppNotificationHandler> notif(ps.plugin);
+    auto* emitter = new StubEmitter();
+
+    bool status = false;
+    const uint32_t rc = notif->HandleAppEventNotifier(emitter, "audio.onvolumechanged", true, status);
+    ExpectEqU32(tr, rc, ERROR_NONE, "Audio volume changed event listen=true returns ERROR_NONE (job submitted)");
+    ExpectTrue(tr, status, "Audio volume changed event listen=true sets status true");
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+
+    emitter->Release();
+    return tr.failures;
+}
+
+// TEST_ID: AGC_L0_097C
+// AvOutputDelegate registration path: audio.onmutechanged listen=true.
+uint32_t Test_HandleAppEventNotifier_AudioMuteChangedEvent_ListenTrue()
+{
+    TestResult tr;
+    PluginAndService& ps = SharedFixture::instance().ps();
+    QIGuard<Exchange::IAppNotificationHandler> notif(ps.plugin);
+    auto* emitter = new StubEmitter();
+
+    bool status = false;
+    const uint32_t rc = notif->HandleAppEventNotifier(emitter, "audio.onmutechanged", true, status);
+    ExpectEqU32(tr, rc, ERROR_NONE, "Audio mute changed event listen=true returns ERROR_NONE (job submitted)");
+    ExpectTrue(tr, status, "Audio mute changed event listen=true sets status true");
+    std::this_thread::sleep_for(std::chrono::milliseconds(10));
+
+    emitter->Release();
+    return tr.failures;
+}
+
 // TEST_ID: AGC_L0_123
 // VideoOutputDelegate registration path: videooutput.onportchanged listen=true.
 uint32_t Test_HandleAppEventNotifier_VideoOutputPortEvent_ListenTrue()

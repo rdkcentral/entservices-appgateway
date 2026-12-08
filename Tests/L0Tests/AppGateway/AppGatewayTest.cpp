@@ -70,6 +70,10 @@ extern uint32_t Test_AppGatewayImplementation_Configure_NullPaths_ReturnsBadRequ
 extern uint32_t Test_AppGatewayImplementation_Configure_EmptyPaths_ReturnsBadRequest();
 extern uint32_t Test_AppGatewayImplementation_Authenticator_CheckPermission_Fails();
 extern uint32_t Test_AppGatewayImplementation_ComRpc_HandleRequestFails();
+extern uint32_t Test_AppGatewayImplementation_FocusGate_Denied_NoForward();
+extern uint32_t Test_AppGatewayImplementation_FocusGate_Unavailable_FailClosed();
+extern uint32_t Test_AppGatewayImplementation_FocusGate_FocusFirst_Precedence();
+extern uint32_t Test_AppGatewayImplementation_FocusGate_CaseInsensitive_And_DirectAlias();
 
 // Targeted AppGatewayResponderImplementation coverage tests
 extern uint32_t Test_AppGatewayResponderImplementation_Register_Unregister_And_CallbackDelivery();
@@ -431,6 +435,8 @@ static uint32_t Test_ContextUtils_Conversions()
     return tr.failures;
 }
 
+extern uint32_t Test_AppGatewayImplementation_EventHookFailureIsReported();
+
 int main()
 {
     // Shared L0 bootstrap for WorkerPool lifecycle.
@@ -446,6 +452,7 @@ int main()
     };
 
     const Case cases[] = {
+        { "EventHookFailureIsReported", Test_AppGatewayImplementation_EventHookFailureIsReported },
         // New Init/Deinit lifecycle tests
         { "Initialize_WithValidConfig_Succeeds", Test_Initialize_WithValidConfig_Succeeds },
         { "Initialize_Twice_Idempotent", Test_Initialize_Twice_Idempotent },
@@ -502,6 +509,10 @@ int main()
         { "AppGatewayImplementation_Configure_EmptyPaths_ReturnsBadRequest", Test_AppGatewayImplementation_Configure_EmptyPaths_ReturnsBadRequest },
         { "AppGatewayImplementation_Authenticator_CheckPermission_Fails", Test_AppGatewayImplementation_Authenticator_CheckPermission_Fails },
         { "AppGatewayImplementation_ComRpc_HandleRequestFails", Test_AppGatewayImplementation_ComRpc_HandleRequestFails },
+        { "AppGatewayImplementation_FocusGate_Denied_NoForward", Test_AppGatewayImplementation_FocusGate_Denied_NoForward },
+        { "AppGatewayImplementation_FocusGate_Unavailable_FailClosed", Test_AppGatewayImplementation_FocusGate_Unavailable_FailClosed },
+        { "AppGatewayImplementation_FocusGate_FocusFirst_Precedence", Test_AppGatewayImplementation_FocusGate_FocusFirst_Precedence },
+        { "AppGatewayImplementation_FocusGate_CaseInsensitive_And_DirectAlias", Test_AppGatewayImplementation_FocusGate_CaseInsensitive_And_DirectAlias },
 
         // Targeted AppGatewayResponderImplementation coverage tests
         { "AppGatewayResponderImplementation_Register_Unregister_And_CallbackDelivery", Test_AppGatewayResponderImplementation_Register_Unregister_And_CallbackDelivery },

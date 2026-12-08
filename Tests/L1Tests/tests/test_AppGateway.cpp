@@ -619,6 +619,59 @@ TEST(AppGatewayPluginTest, AppGatewayImplementation_ResolveWithoutResolver_Retur
     impl.mService = nullptr;
 }
 
+TEST(AppGatewayPluginTest, EventHookReportsOnlyRealFailuresAndPreservesSubscriptionResponse)
+{
+    struct Notifications : Exchange::IAppNotifications {
+        uint32_t AddRef() const override { return 1; }
+        uint32_t Release() const override { return 1; }
+        void* QueryInterface(uint32_t) override { return nullptr; }
+        Core::hresult Subscribe(const AppNotificationContext&, bool, const string&, const string&) override { return Core::ERROR_NONE; }
+        Core::hresult Emit(const string&, const string&, const string&) override { return Core::ERROR_NONE; }
+        Core::hresult Cleanup(uint32_t, const string&) override { return Core::ERROR_NONE; }
+    } notifications;
+    struct Handler : Exchange::IAppGatewayRequestHandler {
+        uint32_t AddRef() const override { return 1; }
+        uint32_t Release() const override { return 1; }
+        void* QueryInterface(uint32_t) override { return nullptr; }
+        Core::hresult HandleAppGatewayRequest(const Exchange::GatewayContext&, const string&, const string&, string&) override { return result; }
+        Core::hresult result{Core::ERROR_NONE};
+    } handler;
+    struct Fence : Core::IDispatch {
+        void Dispatch() override { complete.set_value(); }
+        std::promise<void> complete;
+    };
+    NiceMock<ServiceMock> shell;
+    ON_CALL(shell, QueryInterfaceByCallsign(Exchange::IAppGatewayRequestHandler::ID, _))
+        .WillByDefault(Return(static_cast<void*>(&handler)));
+    TestAppGatewayImplementation impl;
+    impl.mService = &shell;
+    impl.mAppNotifications = &notifications;
+    impl.mResolverPtr = std::make_shared<Resolver>(&shell);
+    const auto path = WriteResolverTempConfig("event_hook_results.json", R"({"resolutions":{"test.event":{"alias":"test.module","event":"test.event","eventHook":"hook.run"},"hook.run":{"alias":"test.target","useComRpc":true}}})");
+    EXPECT_EQ(Core::ERROR_NONE, impl.InternalResolutionConfigure({path}));
+    Exchange::GatewayContext context{};
+    context.appId = "test.app";
+    for (const auto result : {uint32_t(Core::ERROR_NONE), uint32_t(Core::ERROR_GENERAL), uint32_t(-1)}) {
+        handler.result = result;
+        ::testing::internal::CaptureStderr();
+        string resolution;
+        const auto status = impl.PreProcessEvent(context, "test.module", "test.event", "org.rdk.AppGateway", "{\"listen\":true}", resolution);
+        auto fence = Core::ProxyType<Fence>::Create();
+        auto finished = fence->complete.get_future();
+        Core::IWorkerPool::Instance().Submit(Core::ProxyType<Core::IDispatch>(fence));
+        const bool processed = finished.wait_for(std::chrono::seconds(5)) == std::future_status::ready;
+        const auto output = ::testing::internal::GetCapturedStderr();
+        EXPECT_TRUE(processed);
+        EXPECT_EQ(Core::ERROR_NONE, status);
+        EXPECT_NE(string::npos, resolution.find("\"listening\":true"));
+        EXPECT_EQ(result == Core::ERROR_GENERAL, output.find("EventHookJob failed: hook=hook.run") != string::npos);
+        EXPECT_EQ(nullptr, impl.mAppGatewayResponder);
+        EXPECT_EQ(nullptr, impl.mInternalGatewayResponder);
+    }
+    impl.mService = nullptr;
+    std::remove(path.c_str());
+}
+
 TEST(AppGatewayPluginTest, AppGatewayImplementation_InternalResolutionConfigure_ReturnsGeneralWhenAllPathsInvalid)
 {
         TestAppGatewayImplementation impl;
@@ -2051,16 +2104,26 @@ public:
     END_INTERFACE_MAP
 
     Core::hresult HandleAppGatewayRequest(const Exchange::GatewayContext& /*context*/,
-                                          const string& /*method*/,
+                                          const string& method,
                                           const string& /*params*/,
                                           string& resolution) override
     {
+        callCount++;
+        lastMethod = method;
+        if (method == "commoninternal.focusstate") {
+            resolution = focusResolution;
+            return focusReturnCode;
+        }
         resolution = mResolution;
         return mReturnCode;
     }
 
     Core::hresult mReturnCode{Core::ERROR_NONE};
     std::string mResolution;
+    Core::hresult focusReturnCode{Core::ERROR_NONE};
+    std::string focusResolution{"true"};
+    uint32_t callCount{0};
+    std::string lastMethod;
 };
 
 // Mock IAppGatewayAuthenticator for permission group tests
@@ -2169,6 +2232,84 @@ TEST(AppGatewayPluginTest, AppGatewayImplementation_ProcessComRpcRequest_Handler
     EXPECT_EQ(Core::ERROR_GENERAL,
               impl.ProcessComRpcRequest(ctx, "org.rdk.DeviceInfo", "device.name", "{}", "org.rdk.AppGateway", resolution));
     EXPECT_FALSE(resolution.empty());
+
+    std::remove(path.c_str());
+}
+
+TEST(AppGatewayPluginTest, AppGatewayImplementation_FetchResolvedData_FocusGateDenied_NoForward)
+{
+    NiceMock<ServiceMock> service;
+    TestAppGatewayImplementation impl;
+    MockRequestHandler handler;
+    handler.focusResolution = "false";
+    handler.mReturnCode = Core::ERROR_NONE;
+    handler.mResolution = "null";
+
+    impl.mService = &service;
+    impl.mResolverPtr = std::make_shared<Resolver>(nullptr);
+
+    EXPECT_CALL(service, Release()).Times(::testing::AnyNumber()).WillRepeatedly(Return(Core::ERROR_NONE));
+    ON_CALL(service, QueryInterfaceByCallsign(_, _)).WillByDefault(Return(nullptr));
+    EXPECT_CALL(service, QueryInterfaceByCallsign(Exchange::IAppGatewayRequestHandler::ID, StrEq("org.rdk.AppGatewayCommon")))
+        .Times(::testing::AnyNumber())
+        .WillRepeatedly(Return(static_cast<void*>(static_cast<Exchange::IAppGatewayRequestHandler*>(&handler))));
+
+    const std::string cfg = R"({
+        "resolutions": {
+            "speechsynthesis.speak": {
+                "alias": "org.rdk.AppGatewayCommon",
+                "useComRpc": true
+            }
+        }
+    })";
+    const std::string path = WriteResolverTempConfig("agw_focus_gate_denied.json", cfg);
+    ASSERT_TRUE(impl.mResolverPtr->LoadConfig(path));
+
+    const auto ctx = MakeImplementationContext();
+    std::string resolution;
+    EXPECT_EQ(Core::ERROR_GENERAL,
+              impl.FetchResolvedData(ctx, "speechsynthesis.speak", R"({"text":"hello"})", "org.rdk.AppGateway", resolution));
+    EXPECT_NE(std::string::npos, resolution.find("-50110"));
+    EXPECT_EQ(1u, handler.callCount);
+    EXPECT_EQ("commoninternal.focusstate", handler.lastMethod);
+
+    std::remove(path.c_str());
+}
+
+TEST(AppGatewayPluginTest, AppGatewayImplementation_FetchResolvedData_FocusGateFocusFirst)
+{
+    NiceMock<ServiceMock> service;
+    TestAppGatewayImplementation impl;
+    MockRequestHandler handler;
+    handler.focusResolution = "false";
+
+    impl.mService = &service;
+    impl.mResolverPtr = std::make_shared<Resolver>(nullptr);
+
+    EXPECT_CALL(service, Release()).Times(::testing::AnyNumber()).WillRepeatedly(Return(Core::ERROR_NONE));
+    ON_CALL(service, QueryInterfaceByCallsign(_, _)).WillByDefault(Return(nullptr));
+    EXPECT_CALL(service, QueryInterfaceByCallsign(Exchange::IAppGatewayRequestHandler::ID, StrEq("org.rdk.AppGatewayCommon")))
+        .Times(::testing::AnyNumber())
+        .WillRepeatedly(Return(static_cast<void*>(static_cast<Exchange::IAppGatewayRequestHandler*>(&handler))));
+
+    const std::string cfg = R"({
+        "resolutions": {
+            "speechsynthesis.speak": {
+                "alias": "org.rdk.AppGatewayCommon",
+                "useComRpc": true
+            }
+        }
+    })";
+    const std::string path = WriteResolverTempConfig("agw_focus_gate_payload_first.json", cfg);
+    ASSERT_TRUE(impl.mResolverPtr->LoadConfig(path));
+
+    const auto ctx = MakeImplementationContext();
+    std::string resolution;
+    EXPECT_EQ(Core::ERROR_GENERAL,
+              impl.FetchResolvedData(ctx, "speechsynthesis.speak", "{}", "org.rdk.AppGateway", resolution));
+    EXPECT_NE(std::string::npos, resolution.find("-50110"));
+    EXPECT_EQ(1u, handler.callCount);
+    EXPECT_EQ("commoninternal.focusstate", handler.lastMethod);
 
     std::remove(path.c_str());
 }

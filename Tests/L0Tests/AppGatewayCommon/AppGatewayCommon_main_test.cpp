@@ -54,6 +54,8 @@ extern uint32_t Test_HandleRequest_VideoOutputColorimetry();
 extern uint32_t Test_HandleRequest_VideoOutputDynamicRange();
 extern uint32_t Test_HandleRequest_VideoOutputQuantizationRange();
 extern uint32_t Test_HandleRequest_DeviceDolbyAtmosExperience();
+extern uint32_t Test_HandleRequest_AudioVolume();
+extern uint32_t Test_HandleRequest_AudioMuted();
 extern uint32_t Test_HandleRequest_VoiceGuidanceEnabled();
 extern uint32_t Test_HandleRequest_VoiceGuidanceNavigationHints();
 extern uint32_t Test_HandleRequest_VoiceGuidanceSettings_NonRDK8();
@@ -123,6 +125,9 @@ extern uint32_t Test_HandleRequest_SetPrefAudioLangs_ValidArray();
 extern uint32_t Test_HandleRequest_PresentationFocused_Routed();
 extern uint32_t Test_HandleRequest_PresentationFocused_ResultIsBooleanString();
 extern uint32_t Test_HandleRequest_PresentationFocused_CaseInsensitive();
+extern uint32_t Test_HandleRequest_CommonInternalFocusState_Routed();
+extern uint32_t Test_HandleRequest_CommonInternalFocusState_ResultIsBooleanString();
+extern uint32_t Test_HandleRequest_CommonInternalFocusState_CaseInsensitive();
 
 // AppGatewayCommon_routing_test.cpp (texttospeech.speak tests)
 extern uint32_t Test_HandleRequest_TextToSpeechSpeak_ValidPayload();
@@ -166,6 +171,8 @@ extern uint32_t Test_HandleAppEventNotifier_VideoOutputPortOnlyTeardown_NoCrash(
 extern uint32_t Test_HandleAppEventNotifier_VideoOutputHdcpOnlyTeardown_NoCrash();
 extern uint32_t Test_HandleAppEventNotifier_VideoOutputCecOnlyTeardown_NoCrash();
 extern uint32_t Test_HandleAppEventNotifier_DolbyAtmosEvent_ListenTrue();
+extern uint32_t Test_HandleAppEventNotifier_AudioVolumeChangedEvent_ListenTrue();
+extern uint32_t Test_HandleAppEventNotifier_AudioMuteChangedEvent_ListenTrue();
 
 // AppGatewayCommon_display_test.cpp
 extern uint32_t Test_HandleRequest_DisplayEdid_NoDisplay();
@@ -178,6 +185,21 @@ extern uint32_t Test_HandleRequest_DisplayColorimetry_NoDisplay();
 extern uint32_t Test_HandleRequest_DisplayColorimetry_CaseInsensitive();
 extern uint32_t Test_HandleRequest_DisplayVideoResolutions_NoDisplay();
 extern uint32_t Test_HandleRequest_DisplayVideoResolutions_CaseInsensitive();
+extern uint32_t Test_HandleRequest_DisplayConnected_NoDisplay();
+extern uint32_t Test_HandleRequest_DisplayConnected_CaseInsensitive();
+extern uint32_t Test_HandleAppEventNotifier_DisplayOnConnectedChanged();
+
+extern uint32_t Test_SharedOwnerChannel_ClosedChannelRejectsSubmission();
+extern uint32_t Test_SharedOwnerChannel_ClosedChannelDiscardsQueuedJob();
+extern uint32_t Test_SharedOwnerChannel_ExpiredOwnerDiscardsQueuedJob();
+extern uint32_t Test_SharedOwnerChannel_OpenChannelDispatchesWithRetainedOwner();
+extern uint32_t Test_SharedOwnerChannel_CloseIsIdempotentAndNonblocking();
+extern uint32_t Test_SharedOwnerChannel_RunningJobRetainsOwnerAfterClose();
+extern uint32_t Test_SharedOwnerChannel_OldJobStaysCanceledAfterReopenReplacement();
+extern uint32_t Test_RetainedJobQueue_BalancesOwnerReference();
+extern uint32_t Test_RetainedJobQueue_AllMigratedJobNamesBalanceOwnerReference();
+
+extern uint32_t Test_SettingsCleanup_RetainedChildrenOwnShellAndCloseEvents();
 
 int main()
 {
@@ -234,6 +256,8 @@ int main()
         { "HandleRequest_VideoOutputDynamicRange",          Test_HandleRequest_VideoOutputDynamicRange },
         { "HandleRequest_VideoOutputQuantizationRange",     Test_HandleRequest_VideoOutputQuantizationRange },
         { "HandleRequest_DeviceDolbyAtmosExperience",     Test_HandleRequest_DeviceDolbyAtmosExperience },
+        { "HandleRequest_AudioVolume",                    Test_HandleRequest_AudioVolume },
+        { "HandleRequest_AudioMuted",                     Test_HandleRequest_AudioMuted },
         { "HandleRequest_VoiceGuidanceEnabled",           Test_HandleRequest_VoiceGuidanceEnabled },
         { "HandleRequest_VoiceGuidanceNavigationHints",   Test_HandleRequest_VoiceGuidanceNavigationHints },
         { "HandleRequest_VoiceGuidanceSettings_NonRDK8",  Test_HandleRequest_VoiceGuidanceSettings_NonRDK8 },
@@ -271,6 +295,9 @@ int main()
         { "HandleRequest_PresentationFocused_Routed",             Test_HandleRequest_PresentationFocused_Routed },
         { "HandleRequest_PresentationFocused_ResultIsBooleanStr", Test_HandleRequest_PresentationFocused_ResultIsBooleanString },
         { "HandleRequest_PresentationFocused_CaseInsensitive",    Test_HandleRequest_PresentationFocused_CaseInsensitive },
+        { "HandleRequest_CommonInternalFocusState_Routed",             Test_HandleRequest_CommonInternalFocusState_Routed },
+        { "HandleRequest_CommonInternalFocusState_ResultIsBooleanStr", Test_HandleRequest_CommonInternalFocusState_ResultIsBooleanString },
+        { "HandleRequest_CommonInternalFocusState_CaseInsensitive",    Test_HandleRequest_CommonInternalFocusState_CaseInsensitive },
         // --- texttospeech.speak tests ---
         { "HandleRequest_TextToSpeechSpeak_ValidPayload",        Test_HandleRequest_TextToSpeechSpeak_ValidPayload },
         { "HandleRequest_TextToSpeechSpeak_EmptyPayload",        Test_HandleRequest_TextToSpeechSpeak_EmptyPayload },
@@ -339,6 +366,8 @@ int main()
         { "EventNotifier_VOHdcpOnlyTeardown_NoCrash", Test_HandleAppEventNotifier_VideoOutputHdcpOnlyTeardown_NoCrash },
         { "EventNotifier_VOCecOnlyTeardown_NoCrash", Test_HandleAppEventNotifier_VideoOutputCecOnlyTeardown_NoCrash },
         { "EventNotifier_DolbyAtmosEvent_ListenTrue",     Test_HandleAppEventNotifier_DolbyAtmosEvent_ListenTrue },
+        { "EventNotifier_AudioVolumeChangedEvent_ListenTrue", Test_HandleAppEventNotifier_AudioVolumeChangedEvent_ListenTrue },
+        { "EventNotifier_AudioMuteChangedEvent_ListenTrue", Test_HandleAppEventNotifier_AudioMuteChangedEvent_ListenTrue },
         // --- Display tests (AGC_L0_098–AGC_L0_107) ---
         { "DisplayEdid_NoDisplay",                        Test_HandleRequest_DisplayEdid_NoDisplay },
         { "DisplayEdid_CaseInsensitive",                  Test_HandleRequest_DisplayEdid_CaseInsensitive },
@@ -350,6 +379,19 @@ int main()
         { "DisplayColorimetry_CaseInsensitive",           Test_HandleRequest_DisplayColorimetry_CaseInsensitive },
         { "DisplayVideoResolutions_NoDisplay",            Test_HandleRequest_DisplayVideoResolutions_NoDisplay },
         { "DisplayVideoResolutions_CaseInsensitive",      Test_HandleRequest_DisplayVideoResolutions_CaseInsensitive },
+        { "DisplayConnected_NoDisplay",                   Test_HandleRequest_DisplayConnected_NoDisplay },
+        { "DisplayConnected_CaseInsensitive",             Test_HandleRequest_DisplayConnected_CaseInsensitive },
+        { "DisplayOnConnectedChanged_EventReg",           Test_HandleAppEventNotifier_DisplayOnConnectedChanged },
+        { "SharedOwnerChannel_ClosedChannelRejectsSubmission", Test_SharedOwnerChannel_ClosedChannelRejectsSubmission },
+        { "SharedOwnerChannel_ClosedChannelDiscardsQueuedJob", Test_SharedOwnerChannel_ClosedChannelDiscardsQueuedJob },
+        { "SharedOwnerChannel_ExpiredOwnerDiscardsQueuedJob", Test_SharedOwnerChannel_ExpiredOwnerDiscardsQueuedJob },
+        { "SharedOwnerChannel_OpenChannelDispatchesWithRetainedOwner", Test_SharedOwnerChannel_OpenChannelDispatchesWithRetainedOwner },
+        { "SharedOwnerChannel_CloseIsIdempotentAndNonblocking", Test_SharedOwnerChannel_CloseIsIdempotentAndNonblocking },
+        { "SharedOwnerChannel_RunningJobRetainsOwnerAfterClose", Test_SharedOwnerChannel_RunningJobRetainsOwnerAfterClose },
+        { "SharedOwnerChannel_OldJobStaysCanceledAfterReopenReplacement", Test_SharedOwnerChannel_OldJobStaysCanceledAfterReopenReplacement },
+        { "RetainedJobQueue_BalancesOwnerReference", Test_RetainedJobQueue_BalancesOwnerReference },
+        { "RetainedJobQueue_AllMigratedJobNamesBalanceOwnerReference", Test_RetainedJobQueue_AllMigratedJobNamesBalanceOwnerReference },
+        { "SettingsCleanup_RetainedChildrenOwnShellAndCloseEvents", Test_SettingsCleanup_RetainedChildrenOwnShellAndCloseEvents },
     };
 
     uint32_t failures = 0;

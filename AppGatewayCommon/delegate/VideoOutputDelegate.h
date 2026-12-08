@@ -29,7 +29,9 @@
 #include <interfaces/IDisplayInfo.h>
 
 #include "BaseEventDelegate.h"
+#include "SharedOwnerChannel.h"
 #include "UtilsController.h"
+#include "UtilsFirebolt.h"
 #include "UtilsJsonrpcDirectLink.h"
 #include "UtilsLogging.h"
 #include "StringUtils.h"
@@ -90,10 +92,15 @@ private:
     };
 
     // Convenience helper: submit work to the Thunder worker pool.
-    static void PostToWorkerPool(std::function<void()> work)
+    bool PostToWorkerPool(std::function<void(VideoOutputDelegate&)> work)
     {
-        Core::IWorkerPool::Instance().Submit(
-            Core::ProxyType<Core::IDispatch>(Core::ProxyType<WorkerPoolTask>::Create(std::move(work))));
+        std::shared_ptr<VideoOutputDelegate> owner;
+        try {
+            owner = std::dynamic_pointer_cast<VideoOutputDelegate>(shared_from_this());
+        } catch (const std::bad_weak_ptr&) {
+            return false;  // Owner being destroyed, reject submission
+        }
+        return _workerPool.Submit(owner, std::move(work));
     }
 
 public:
@@ -105,7 +112,7 @@ public:
     static constexpr const char* EVENT_ON_VO_REFRESH_RATE_CHANGED     = "VideoOutput.onRefreshRateChanged";
 
     explicit VideoOutputDelegate(PluginHost::IShell* shell)
-        : BaseEventDelegate()
+        : BaseEventDelegate(shell)
         , _shell(shell)
         , _displaySettingsRpc(nullptr)
         , _hdcpProfileRpc(nullptr)
@@ -119,8 +126,15 @@ public:
     {
     }
 
+    void CloseChannels()
+    {
+        CloseNotificationChannel();
+        _workerPool.Close();
+    }
+
     ~VideoOutputDelegate()
     {
+        // Unsubscribe BEFORE closing worker pool to prevent race conditions
         try {
             if ((_displaySettingsRpc != nullptr) && isResolutionChangedSubscribed()) {
                 _displaySettingsRpc->Unsubscribe(VIDEOOUTPUT_SUBSCRIBE_TIMEOUT_MS, _T("resolutionChanged"));
@@ -146,6 +160,9 @@ public:
         _hdmiCecSourceRpc.reset();
         _displayInfoRpc.reset();
         _shell = nullptr;
+
+        // Close worker pool AFTER unsubscribing to ensure no new callbacks are posted
+        _workerPool.Close();
     }
 
     bool isTVPanel()
@@ -233,7 +250,7 @@ public:
         //To handle the TV Panel usecases
         if (true == isTVPanel())
         {
-            result = "\"Wrong device class\"";
+            result = ErrorUtils::GetCustomFireboltError(FIREBOLT_ERROR_WRONG_DEVICE_CLASS, "Wrong device class");
             return Core::ERROR_UNAVAILABLE;
         }
         auto link = AcquireLink(HDMICECSOURCE_CALLSIGN);
@@ -906,8 +923,8 @@ private:
     {
         (void)params;
         LOGINFO("[AppGatewayCommon|DisplaySettings.resolutionChanged] Incoming, posting to workerpool...");
-        PostToWorkerPool([this]() {
-            (void)EmitOnResolutionChanged();
+        PostToWorkerPool([](VideoOutputDelegate& self) {
+            (void)self.EmitOnResolutionChanged();
         });
     }
 
@@ -915,8 +932,8 @@ private:
     {
         (void)params;
         LOGINFO("[AppGatewayCommon|HdcpProfile.onDisplayConnectionChanged] Incoming, posting to workerpool...");
-        PostToWorkerPool([this]() {
-            (void)EmitOnHdcpChanged();
+        PostToWorkerPool([](VideoOutputDelegate& self) {
+            (void)self.EmitOnHdcpChanged();
         });
     }
 
@@ -924,8 +941,8 @@ private:
     {
         (void)params;
         LOGINFO("[AppGatewayCommon|HdmiCecSource.onActiveSourceStatusUpdated] Incoming, posting to workerpool...");
-        PostToWorkerPool([this]() {
-            (void)EmitOnCecActiveStateChanged();
+        PostToWorkerPool([](VideoOutputDelegate& self) {
+            (void)self.EmitOnCecActiveStateChanged();
         });
     }
 
@@ -933,8 +950,8 @@ private:
     {
         (void)params;
         LOGINFO("[AppGatewayCommon|DisplaySettings.connectedVideoDisplaysUpdated] Incoming, posting to workerpool...");
-        PostToWorkerPool([this]() {
-            (void)EmitOnPortChanged();
+        PostToWorkerPool([](VideoOutputDelegate& self) {
+            (void)self.EmitOnPortChanged();
         });
     }
 
@@ -1034,4 +1051,5 @@ private:
     bool _hdmiCecSourceSubscribed;
     bool _displayInfoSubscribed;
     mutable Core::CriticalSection _subscriptionLock;
+    SharedOwnerChannel<VideoOutputDelegate> _workerPool;
 };

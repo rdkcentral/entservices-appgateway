@@ -238,6 +238,22 @@
             "alias": "org.rdk.AppGatewayCommon",
             "useComRpc": true
         },
+        "audio.volume": {
+            "alias": "org.rdk.AppGatewayCommon",
+            "useComRpc": true
+        },
+        "audio.mute": {
+            "alias": "org.rdk.AppGatewayCommon",
+            "useComRpc": true
+        },
+        "audio.onvolumechanged": {
+            "alias": "org.rdk.AppGatewayCommon",
+            "event": "Audio.onVolumeChanged"
+        },
+        "audio.onmutechanged": {
+            "alias": "org.rdk.AppGatewayCommon",
+            "event": "Audio.onMuteChanged"
+        },
         "device.dolbyatmosexperienceavailable": {
             "alias": "org.rdk.AppGatewayCommon",
             "useComRpc": true
@@ -603,6 +619,10 @@
             "alias": "org.rdk.AppGatewayCommon",
             "useComRpc": true
         },
+        "device.brandName": {
+            "alias": "org.rdk.AppGatewayCommon",
+            "useComRpc": true
+        },
         "stats.memoryUsage": {
             "alias": "org.rdk.AppGatewayCommon",
             "useComRpc": true
@@ -626,6 +646,14 @@
         "display.videoResolutions": {
             "alias": "org.rdk.AppGatewayCommon",
             "useComRpc": true
+        },
+        "display.connected": {
+            "alias": "org.rdk.AppGatewayCommon",
+            "useComRpc": true
+        },
+        "display.onconnectedchanged": {
+            "alias": "org.rdk.AppGatewayCommon",
+            "event": "Display.onConnectedChanged"
         },
         "device.sku": {
             "alias": "org.rdk.AppGatewayCommon",

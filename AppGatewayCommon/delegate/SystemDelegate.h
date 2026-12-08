@@ -39,6 +39,7 @@
 #include "UtilsJsonrpcDirectLink.h"
 #include "UtilsController.h"
 #include "BaseEventDelegate.h"
+#include "SharedOwnerChannel.h"
 #include <algorithm>
 #include "ContextUtils.h"
 #include <mutex>
@@ -96,6 +97,7 @@ public:
     static constexpr const char* EVENT_ON_DEVICE_NAME_CHANGED = "Device.onDeviceNameChanged";
     static constexpr const char* EVENT_ON_TIMEZONE_CHANGED    = "Localization.onTimeZoneChanged";
     static constexpr const char* EVENT_ON_COUNTRY_CHANGED     = "Localization.onCountryChanged";
+    static constexpr const char* EVENT_ON_DISPLAY_CONNECTED_CHANGED = "Display.onConnectedChanged";
 
 private:
     // Small helper job that runs an arbitrary std::function on a worker-pool thread.
@@ -132,10 +134,15 @@ private:
     };
 
     // Convenience helper: submit work to the Thunder worker pool.
-    static void PostToWorkerPool(std::function<void()> work)
+    bool PostToWorkerPool(std::function<void(SystemDelegate&)> work)
     {
-        Core::IWorkerPool::Instance().Submit(
-            Core::ProxyType<Core::IDispatch>(Core::ProxyType<WorkerPoolTask>::Create(std::move(work))));
+        std::shared_ptr<SystemDelegate> owner;
+        try {
+            owner = std::dynamic_pointer_cast<SystemDelegate>(shared_from_this());
+        } catch (const std::bad_weak_ptr&) {
+            return false;  // Owner being destroyed, reject submission
+        }
+        return _workerPool.Submit(owner, std::move(work));
     }
 
     class SystemServicesNotification : public Exchange::ISystemServices::INotification
@@ -189,27 +196,76 @@ private:
         SystemDelegate& _parent;
     };
 
+    class DisplayConnectionNotification : public Exchange::IConnectionProperties::INotification
+    {
+    private:
+        DisplayConnectionNotification(const DisplayConnectionNotification&) = delete;
+        DisplayConnectionNotification& operator=(const DisplayConnectionNotification&) = delete;
+
+    public:
+        explicit DisplayConnectionNotification(SystemDelegate& parent)
+            : _parent(parent)
+        {
+        }
+        ~DisplayConnectionNotification() override = default;
+
+    public:
+        void DisplayConnectionChanged(const bool connected) override
+        {
+            LOGINFO("[AppGatewayCommon|DisplayConnectionChanged] connected=%d", connected);
+            _parent.OnDisplayConnectionChanged(connected);
+        }
+
+        BEGIN_INTERFACE_MAP(DisplayConnectionNotification)
+        INTERFACE_ENTRY(Exchange::IConnectionProperties::INotification)
+        END_INTERFACE_MAP
+    private:
+        SystemDelegate& _parent;
+    };
+
+    void OnDisplayConnectionChanged(bool connected)
+    {
+        // Post to WorkerPool to avoid blocking Thunder notification thread
+        PostToWorkerPool([connected](SystemDelegate& self) {
+            // Dispatch the event with the connected status
+            JsonObject object;
+            object["value"] = connected;
+            string result;
+            object.ToString(result);
+            self.Dispatch(EVENT_ON_DISPLAY_CONNECTED_CHANGED, result);
+        });
+    }
+
 public:
     SystemDelegate(PluginHost::IShell *shell)
-        : BaseEventDelegate()
+        : BaseEventDelegate(shell)
         , _shell(shell)
         , _subscriptions()
         , _displayRpc(nullptr)
         , _hdcpRpc(nullptr)
         , _systemServicesPlugin(nullptr)
         , _systemServicesNotification(*this)
+        , _displayConnectionNotification(*this)
         , _registeredSystemEventHandlers(false)
         , _displaySubscribed(false)
         , _displayAudioSubscribed(false)
         , _hdcpSubscribed(false)
+        , _displayInfoSubscribed(false)
     {
-            SetupSystemSub();
-            LOGINFO("SystemDelegate initialized");
+        SetupSystemSub();
+        LOGINFO("SystemDelegate initialized");
+    }
+
+    void CloseChannels()
+    {
+        CloseNotificationChannel();
+        _workerPool.Close();
     }
 
     ~SystemDelegate()
     {
-        // Cleanup subscriptions
+        // Cleanup subscriptions BEFORE closing worker pool to prevent race conditions
+        // where notifications arrive after Close() but before Unsubscribe()
         try {
             if (_displayRpc) {
                 if (_displaySubscribed) {
@@ -230,12 +286,22 @@ public:
                 _systemServicesPlugin->Release();
                 _systemServicesPlugin = nullptr;
             }
+            if (nullptr != _shell && isDisplayInfoSubscribed()) {
+                auto* displayInfo = _shell->QueryInterfaceByCallsign<Exchange::IConnectionProperties>(DISPLAYINFO_CALLSIGN);
+                if (nullptr != displayInfo) {
+                    displayInfo->Unregister(&_displayConnectionNotification);
+                    displayInfo->Release();
+                }
+            }
         } catch (...) {
             // Safe-guard against destructor exceptions
         }
         _displayRpc.reset();
         _hdcpRpc.reset();
         _shell = nullptr;
+
+        // Close worker pool AFTER unsubscribing to ensure no new callbacks are posted
+        _workerPool.Close();
     }
 
     // PUBLIC_INTERFACE
@@ -1245,6 +1311,35 @@ public:
     }
 
     // PUBLIC_INTERFACE
+    // Device.brandName - reads display brand name from DeviceInfo.displaybrandname
+    Core::hresult GetDeviceBrandName(std::string &result)
+    {
+        result.clear();
+        if (nullptr == _shell) return Core::ERROR_UNAVAILABLE;
+
+        auto* di = _shell->QueryInterfaceByCallsign<Exchange::IDeviceInfo>(DEVICEINFO_CALLSIGN);
+        if (nullptr == di)
+        {
+            LOGWARN("SystemDelegate: IDeviceInfo unavailable for DisplayBrandName");
+            return Core::ERROR_UNAVAILABLE;
+        }
+
+        Exchange::IDeviceInfo::DeviceDisplayBrandName info{};
+        const Core::hresult rc = di->DisplayBrandName(info);
+        di->Release();
+
+        if (rc != Core::ERROR_NONE)
+        {
+            LOGERR("SystemDelegate: IDeviceInfo::DisplayBrandName(get) failed rc=%u", rc);
+            return Core::ERROR_GENERAL;
+        }
+        Core::JSON::String jsonStr;
+        jsonStr = info.displayBrandName;
+        jsonStr.ToString(result);
+        return Core::ERROR_NONE;
+    }
+
+    // PUBLIC_INTERFACE
     bool EmitOnTimezoneChanged(const WPEFramework::Core::JSON::VariantContainer& params)
     {
         if (!params.HasLabel(_T("newTimeZone"))) {
@@ -1309,6 +1404,8 @@ public:
             SetupSystemSub();
         } else if (evLower == "localization.oncountrychanged") {
             SetupSystemSub();
+        } else if (evLower == "display.onconnectedchanged") {
+            SetupDisplayInfoSubscription();
         } else {
             registrationError = true; // event not recognized - signal error to caller
             return false;
@@ -1656,6 +1753,44 @@ public:
         result = "[" + items + "]";
 
         LOGDBG("SystemDelegate: GetDisplayVideoResolutions result=%s", result.c_str());
+        return Core::ERROR_NONE;
+    }
+
+    // PUBLIC_INTERFACE
+    // Display.connected — reads display connection status via ComRPC (Exchange::IConnectionProperties::Connected()).
+    // Returns true if display is connected, false otherwise.
+    // OTT/STB device: returns true if HDMI connected, false otherwise.
+    // TV device (Built-in TV): returns true always.
+    // Returns false when no display is connected (STB/OTT) or the interface is unavailable.
+    Core::hresult GetDisplayConnected(std::string &result)
+    {
+        result = "false";
+
+        if (nullptr == _shell)
+        {
+            LOGERR("SystemDelegate: shell is null for GetDisplayConnected");
+            return Core::ERROR_UNAVAILABLE;
+        }
+
+        auto* connProps = _shell->QueryInterfaceByCallsign<Exchange::IConnectionProperties>(DISPLAYINFO_CALLSIGN);
+        if (nullptr == connProps)
+        {
+            LOGWARN("SystemDelegate: IConnectionProperties unavailable for connected (no display or plugin absent)");
+            return Core::ERROR_NONE;
+        }
+
+        bool connected = false;
+        const Core::hresult rc = connProps->Connected(connected);
+        connProps->Release();
+
+        if (Core::ERROR_NONE != rc)
+        {
+            LOGWARN("SystemDelegate: IConnectionProperties Connected() failed rc=%u", rc);
+            return Core::ERROR_NONE;
+        }
+
+        result = connected ? "true" : "false";
+        LOGDBG("SystemDelegate: GetDisplayConnected connected=%s", result.c_str());
         return Core::ERROR_NONE;
     }
 
@@ -2193,6 +2328,33 @@ private:
         }
     }
 
+    void SetupDisplayInfoSubscription()
+    {
+        if (isDisplayInfoSubscribed()) return;
+        Exchange::IConnectionProperties* displayInfo = nullptr;
+        try {
+            if (nullptr == _shell) {
+                LOGERR("SystemDelegate: shell is null for DisplayInfo subscription");
+                return;
+            }
+            displayInfo = _shell->QueryInterfaceByCallsign<Exchange::IConnectionProperties>(DISPLAYINFO_CALLSIGN);
+            if (nullptr != displayInfo) {
+                const uint32_t status = displayInfo->Register(&_displayConnectionNotification);
+                if (Core::ERROR_NONE == status) {
+                    LOGINFO("SystemDelegate: Registered DisplayInfo displayconnectionchanged notification");
+                    markDisplayInfoSubscribed();
+                } else {
+                    LOGWARN("SystemDelegate: Failed to register DisplayInfo notification rc=%u", status);
+                }
+            }
+        } catch (...) {
+            LOGERR("SystemDelegate: exception during DisplayInfo subscription");
+        }
+        if (nullptr != displayInfo) {
+            displayInfo->Release();
+        }
+    }
+
     // Event handlers invoked by Thunder JSON-RPC subscription
     void OnDisplaySettingsResolutionChanged(const WPEFramework::Core::JSON::VariantContainer& params)
     {
@@ -2202,9 +2364,9 @@ private:
         // Re-query state and dispatch debounced events on a worker-pool thread, NOT on this
         // notification thread, to avoid a blocking COM-RPC call back into the same plugin
         // that is currently dispatching this event (circular-wait/timeout risk).
-        PostToWorkerPool([this]() {
-            const bool screenEmitted = EmitOnScreenResolutionChanged();
-            const bool videoEmitted = EmitOnVideoResolutionChanged();
+        PostToWorkerPool([](SystemDelegate& self) {
+            const bool screenEmitted = self.EmitOnScreenResolutionChanged();
+            const bool videoEmitted = self.EmitOnVideoResolutionChanged();
             LOGINFO("[AppGatewayCommon|DisplaySettings.resolutionChanged] Handler responses: onScreenResolutionChanged=%s onVideoResolutionChanged=%s",
                     screenEmitted ? "emitted" : "skipped", videoEmitted ? "emitted" : "skipped");
         });
@@ -2218,9 +2380,9 @@ private:
         // Re-query state and dispatch debounced events on a worker-pool thread, NOT on this
         // notification thread, to avoid a blocking COM-RPC call back into the same plugin
         // that is currently dispatching this event (circular-wait/timeout risk).
-        PostToWorkerPool([this]() {
-            const bool hdcpEmitted = EmitOnHdcpChanged();
-            const bool hdrEmitted = EmitOnHdrChanged();
+        PostToWorkerPool([](SystemDelegate& self) {
+            const bool hdcpEmitted = self.EmitOnHdcpChanged();
+            const bool hdrEmitted = self.EmitOnHdrChanged();
             LOGINFO("[AppGatewayCommon|HdcpProfile.onDisplayConnectionChanged] Handler responses: onHdcpChanged=%s onHdrChanged=%s",
                     hdcpEmitted ? "emitted" : "skipped", hdrEmitted ? "emitted" : "skipped");
         });
@@ -2245,8 +2407,8 @@ private:
         // Re-query state and dispatch event on a worker-pool thread, NOT on this notification
         // thread, to avoid a blocking COM-RPC call back into the same plugin that is currently
         // dispatching this event (circular-wait/timeout risk).
-        PostToWorkerPool([this]() {
-            const bool audioEmitted = EmitOnAudioChanged();
+        PostToWorkerPool([](SystemDelegate& self) {
+            const bool audioEmitted = self.EmitOnAudioChanged();
             LOGINFO("[AppGatewayCommon|DisplaySettings.audioFormatChanged] Handler responses: onAudioChanged=%s",
                     audioEmitted ? "emitted" : "skipped");
         });
@@ -2302,10 +2464,22 @@ private:
         return _hdcpSubscribed;
     }
 
-     void markHdcpSubscribed()
+    void markHdcpSubscribed()
     {
         Core::SafeSyncType<Core::CriticalSection> lock(_hdcpSubscriptionLock);
         _hdcpSubscribed = true;
+    }
+
+    bool isDisplayInfoSubscribed() const
+    {
+        Core::SafeSyncType<Core::CriticalSection> lock(_displayInfoSubscriptionLock);
+        return _displayInfoSubscribed;
+    }
+
+    void markDisplayInfoSubscribed()
+    {
+        Core::SafeSyncType<Core::CriticalSection> lock(_displayInfoSubscriptionLock);
+        _displayInfoSubscribed = true;
     }
 
     bool isSystemRegistered() const
@@ -2334,6 +2508,7 @@ private:
     // COM-RPC interface for SystemServices
     mutable Exchange::ISystemServices* _systemServicesPlugin;
     Core::Sink<SystemServicesNotification> _systemServicesNotification;
+    Core::Sink<DisplayConnectionNotification> _displayConnectionNotification;
     bool _registeredSystemEventHandlers;
 
     bool _displaySubscribed;
@@ -2342,5 +2517,8 @@ private:
     mutable Core::CriticalSection _displayAudioSubscriptionLock;
     bool _hdcpSubscribed;
     mutable Core::CriticalSection _hdcpSubscriptionLock;
+    bool _displayInfoSubscribed;
+    mutable Core::CriticalSection _displayInfoSubscriptionLock;
     mutable Core::CriticalSection _systemRegistrationLock;
+    SharedOwnerChannel<SystemDelegate> _workerPool;
 };

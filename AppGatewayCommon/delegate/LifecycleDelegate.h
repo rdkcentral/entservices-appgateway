@@ -58,7 +58,7 @@ static const std::set<string> VALID_LIFECYCLE_EVENT = {
 class LifecycleDelegate : public BaseEventDelegate
 {
     public:
-    LifecycleDelegate(PluginHost::IShell *shell) : BaseEventDelegate(), mShell(shell), mLifecycleManagerState(nullptr), mWindowManager(nullptr), mNotificationHandler(*this), mWindowManagerNotificationHandler(*this), mSessionGuard(nullptr)
+    LifecycleDelegate(PluginHost::IShell *shell) : BaseEventDelegate(shell), mShell(shell), mLifecycleManagerState(nullptr), mWindowManager(nullptr), mNotificationHandler(*this), mWindowManagerNotificationHandler(*this), mSessionGuard(nullptr)
     {
         if (ConfigUtils::useAppManagers()) {
            Exchange::ILifecycleManagerState *lifecycleManagerState = GetLifecycleManagerStateInterface();
@@ -447,6 +447,20 @@ class LifecycleDelegate : public BaseEventDelegate
         return Core::ERROR_NONE;
     }
 
+    Core::hresult GetFocusPolicyState(const Exchange::GatewayContext& context, const string& payload /*@opaque */, string& result /*@out @opaque */){
+        string appInstanceId = mAppIdInstanceIdMap.GetAppInstanceId(context.appId);
+        if (appInstanceId.empty()) {
+            LOGWARN("GetFocusPolicyState called for unknown or unmapped appId=%s", context.appId.c_str());
+            result = "false";
+            return Core::ERROR_NONE;
+        }
+
+        const bool isFocused = mFocusedAppRegistry.IsAppInstanceIdFocused(appInstanceId);
+        const bool isActive = mLifecycleStateRegistry.IsAppLifecycleActive(appInstanceId);
+        result = (isFocused && isActive) ? "true" : "false";
+        return Core::ERROR_NONE;
+    }
+
     private:
     class LifecycleNotificationHandler : public Exchange::ILifecycleManagerState::INotification
     {
@@ -470,13 +484,13 @@ class LifecycleDelegate : public BaseEventDelegate
                 bIntentUpdated = true;
             }
 
-            // if new Lifecycle state is INITIALIZING then add to app instance map
-            if (Exchange::ILifecycleManager::INITIALIZING == newLifecycleState) {
+            // if new Lifecycle state is LOADING then add to app instance map
+            if (Exchange::ILifecycleManager::LOADING == newLifecycleState) {
                 mParent.mAppIdInstanceIdMap.AddAppInstanceId(appId, appInstanceId);
                 // also add to lifecycle state registry
                 mParent.mLifecycleStateRegistry.AddLifecycleState(appInstanceId, oldLifecycleState, newLifecycleState);
 
-                // On the AppManagers path, the navigationIntent from the INITIALIZING event
+                // On the AppManagers path, the navigationIntent from the LOADING event
                 // is the authoritative source of truth. Always discard any identity-mapped
                 // intent stored by SetIntent/HandleNewSession — never migrate it.
                 // The intent stored above (if navigationIntent was non-empty) under

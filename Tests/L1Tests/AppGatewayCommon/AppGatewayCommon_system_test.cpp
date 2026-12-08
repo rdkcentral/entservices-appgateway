@@ -20,7 +20,9 @@
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <functional>
+#include <future>
 #include <string>
+#include <thread>
 #include <unordered_map>
 
 #include "Module.h"
@@ -344,6 +346,41 @@ private:
     std::unordered_map<std::string, Handler> _handlers;
 };
 
+class MockAudioOutput : public Exchange::IAudioOutput {
+public:
+    uint32_t AddRef() const override
+    {
+        return ++_refCount;
+    }
+
+    uint32_t Release() const override
+    {
+        if (_refCount > 0) {
+            --_refCount;
+        }
+        return Core::ERROR_NONE;
+    }
+
+    void* QueryInterface(const uint32_t interfaceId) override
+    {
+        if ((interfaceId == Exchange::IAudioOutput::ID) || (interfaceId == Core::IUnknown::ID)) {
+            return static_cast<Exchange::IAudioOutput*>(this);
+        }
+        return nullptr;
+    }
+
+    MOCK_METHOD(Core::hresult, Register, (Exchange::IAudioOutput::INotification*), (override));
+    MOCK_METHOD(Core::hresult, Unregister, (const Exchange::IAudioOutput::INotification*), (override));
+    MOCK_METHOD(Core::hresult, DolbyAtmosExperience, (bool& enabled), (const, override));
+    MOCK_METHOD(Core::hresult, SetVolumeLevel, (const string& audioPort, const uint32_t& volumeLevel, bool& success), (override));
+    MOCK_METHOD(Core::hresult, SetMuted, (const string& audioPort, const bool muted, bool& success), (override));
+    MOCK_METHOD(Core::hresult, GetVolumeLevel, (const string& audioPort, string& affectedAudioPort, int& volumeLevel, bool& success), (override));
+    MOCK_METHOD(Core::hresult, GetMuted, (const string& audioPort, string& affectedAudioPort, bool& muted, bool& success), (override));
+
+private:
+    mutable uint32_t _refCount {1};
+};
+
 class SystemDelegateTest : public ::testing::Test {
 protected:
     // Shared across all tests in this suite — initialized once in SetUpTestSuite.
@@ -352,6 +389,7 @@ protected:
     static MockSystemServicesDispatcher* sSystemDisp;
     static Core::Sink<MockJSONRPC::MockLocalDispatcher>* sDisplayDisp;
     static Core::Sink<MockJSONRPC::MockLocalDispatcher>* sHdcpDisp;
+    static NiceMock<MockAudioOutput>* sAudioOutput;
 
     // Convenience references so existing TEST_F bodies compile unchanged.
     Core::Sink<AppGatewayCommon>& plugin = *sPlugin;
@@ -359,6 +397,7 @@ protected:
     MockSystemServicesDispatcher& systemDispatcher = *sSystemDisp;
     Core::Sink<MockJSONRPC::MockLocalDispatcher>& displayDispatcher = *sDisplayDisp;
     Core::Sink<MockJSONRPC::MockLocalDispatcher>& hdcpDispatcher = *sHdcpDisp;
+    NiceMock<MockAudioOutput>& audioOutput = *sAudioOutput;
 
     static void SetUpTestSuite()
     {
@@ -366,6 +405,7 @@ protected:
         sSystemDisp = new MockSystemServicesDispatcher();
         sDisplayDisp = new Core::Sink<MockJSONRPC::MockLocalDispatcher>();
         sHdcpDisp = new Core::Sink<MockJSONRPC::MockLocalDispatcher>();
+        sAudioOutput = new NiceMock<MockAudioOutput>();
         sPlugin = new Core::Sink<AppGatewayCommon>();
 
         ON_CALL(*sService, QueryInterfaceByCallsign(_, _))
@@ -389,6 +429,17 @@ protected:
                 return static_cast<PluginHost::ILocalDispatcher*>(&*sHdcpDisp);
             }));
 
+        ON_CALL(*sService, QueryInterfaceByCallsign(Exchange::IAudioOutput::ID, ::testing::StrEq("org.rdk.AudioOutput")))
+            .WillByDefault(::testing::Invoke([](uint32_t, const string&) -> void* {
+                sAudioOutput->AddRef();
+                return static_cast<Exchange::IAudioOutput*>(sAudioOutput);
+            }));
+
+        ON_CALL(*sAudioOutput, Register(_)).WillByDefault(Return(Core::ERROR_NONE));
+        ON_CALL(*sAudioOutput, Unregister(_)).WillByDefault(Return(Core::ERROR_NONE));
+        ON_CALL(*sAudioOutput, GetVolumeLevel(_, _, _, _)).WillByDefault(Return(Core::ERROR_UNAVAILABLE));
+        ON_CALL(*sAudioOutput, GetMuted(_, _, _, _)).WillByDefault(Return(Core::ERROR_UNAVAILABLE));
+
         ON_CALL(*sService, QueryInterfaceByCallsign(PluginHost::IAuthenticate::ID, _))
             .WillByDefault(Return(nullptr));
 
@@ -406,6 +457,7 @@ protected:
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         }
         delete sPlugin;      sPlugin = nullptr;
+        delete sAudioOutput; sAudioOutput = nullptr;
         delete sHdcpDisp;    sHdcpDisp = nullptr;
         delete sDisplayDisp; sDisplayDisp = nullptr;
         delete sSystemDisp;  sSystemDisp = nullptr;
@@ -418,6 +470,7 @@ NiceMock<ServiceMock>* SystemDelegateTest::sService = nullptr;
 MockSystemServicesDispatcher* SystemDelegateTest::sSystemDisp = nullptr;
 Core::Sink<MockJSONRPC::MockLocalDispatcher>* SystemDelegateTest::sDisplayDisp = nullptr;
 Core::Sink<MockJSONRPC::MockLocalDispatcher>* SystemDelegateTest::sHdcpDisp = nullptr;
+NiceMock<MockAudioOutput>* SystemDelegateTest::sAudioOutput = nullptr;
 
 /* ---------- GetDeviceMake ---------- */
 
@@ -1153,6 +1206,130 @@ TEST_F(SystemDelegateTest, AGC_L1_131_GetAudio_NestedResultSupportedAudioFormat)
     EXPECT_NE(result.find("\"dolbyDigital5.1+\":true"), std::string::npos);
 }
 
+/* ---------- Audio volume/muted getters ---------- */
+
+TEST_F(SystemDelegateTest, AGC_L1_190_GetAudioVolume_DefaultPortAndValue)
+{
+    std::string requestedPort;
+    EXPECT_CALL(audioOutput, GetVolumeLevel(_, _, _, _))
+        .WillOnce(::testing::Invoke([&requestedPort](const string& audioPort, string& affectedAudioPort, int& volumeLevel, bool& success) {
+            requestedPort = audioPort;
+            affectedAudioPort = "SPEAKER0";
+            volumeLevel = 37;
+            success = true;
+            return Core::ERROR_NONE;
+        }));
+
+    const auto ctx = MakeContext();
+    string result;
+    const auto rc = plugin.HandleAppGatewayRequest(ctx, "audio.volume", "{}", result);
+
+    EXPECT_EQ(Core::ERROR_NONE, rc);
+    EXPECT_EQ("37", result);
+    EXPECT_TRUE(requestedPort.empty());
+}
+
+TEST_F(SystemDelegateTest, AGC_L1_191_GetAudioVolume_ExplicitPortForwarding)
+{
+    std::string requestedPort;
+    EXPECT_CALL(audioOutput, GetVolumeLevel(_, _, _, _))
+        .WillOnce(::testing::Invoke([&requestedPort](const string& audioPort, string& affectedAudioPort, int& volumeLevel, bool& success) {
+            requestedPort = audioPort;
+            affectedAudioPort = audioPort;
+            volumeLevel = 12;
+            success = true;
+            return Core::ERROR_NONE;
+        }));
+
+    const auto ctx = MakeContext();
+    string result;
+    const auto rc = plugin.HandleAppGatewayRequest(ctx, "audio.volume", R"({"audioPort":"HDMI0"})", result);
+
+    EXPECT_EQ(Core::ERROR_NONE, rc);
+    EXPECT_EQ("12", result);
+    EXPECT_EQ("HDMI0", requestedPort);
+}
+
+TEST_F(SystemDelegateTest, AGC_L1_192_GetAudioMuted_TrueFalseAndPortForwarding)
+{
+    std::string firstRequestedPort;
+    std::string secondRequestedPort;
+    int calls = 0;
+    EXPECT_CALL(audioOutput, GetMuted(_, _, _, _))
+        .Times(2)
+        .WillRepeatedly(::testing::Invoke([&](const string& audioPort, string& affectedAudioPort, bool& muted, bool& success) {
+            if (calls == 0) {
+                firstRequestedPort = audioPort;
+                affectedAudioPort = "SPDIF0";
+                muted = true;
+            } else {
+                secondRequestedPort = audioPort;
+                affectedAudioPort = "SPEAKER0";
+                muted = false;
+            }
+            ++calls;
+            success = true;
+            return Core::ERROR_NONE;
+        }));
+
+    const auto ctx = MakeContext();
+    string result;
+
+    auto rc = plugin.HandleAppGatewayRequest(ctx, "audio.mute", R"({"audioPort":"SPDIF0"})", result);
+    EXPECT_EQ(Core::ERROR_NONE, rc);
+    EXPECT_EQ("true", result);
+    EXPECT_EQ("SPDIF0", firstRequestedPort);
+
+    rc = plugin.HandleAppGatewayRequest(ctx, "audio.mute", "{}", result);
+    EXPECT_EQ(Core::ERROR_NONE, rc);
+    EXPECT_EQ("false", result);
+    EXPECT_TRUE(secondRequestedPort.empty());
+}
+
+TEST_F(SystemDelegateTest, AGC_L1_193_GetAudioVolume_BackendFailure)
+{
+    EXPECT_CALL(audioOutput, GetVolumeLevel(_, _, _, _))
+        .WillOnce(Return(Core::ERROR_GENERAL));
+
+    const auto ctx = MakeContext();
+    string result;
+    const auto rc = plugin.HandleAppGatewayRequest(ctx, "audio.volume", "{}", result);
+
+    EXPECT_EQ(Core::ERROR_GENERAL, rc);
+    EXPECT_TRUE(result.empty());
+}
+
+TEST_F(SystemDelegateTest, AGC_L1_194_GetAudioMuted_BackendFailure)
+{
+    EXPECT_CALL(audioOutput, GetMuted(_, _, _, _))
+        .WillOnce(Return(Core::ERROR_GENERAL));
+
+    const auto ctx = MakeContext();
+    string result;
+    const auto rc = plugin.HandleAppGatewayRequest(ctx, "audio.mute", "{}", result);
+
+    EXPECT_EQ(Core::ERROR_GENERAL, rc);
+    EXPECT_TRUE(result.empty());
+}
+
+TEST_F(SystemDelegateTest, AGC_L1_195_GetAudioVolume_SuccessFalseRejected)
+{
+    EXPECT_CALL(audioOutput, GetVolumeLevel(_, _, _, _))
+        .WillOnce(::testing::Invoke([](const string&, string& affectedAudioPort, int& volumeLevel, bool& success) {
+            affectedAudioPort = "SPEAKER0";
+            volumeLevel = 0;
+            success = false;
+            return Core::ERROR_NONE;
+        }));
+
+    const auto ctx = MakeContext();
+    string result;
+    const auto rc = plugin.HandleAppGatewayRequest(ctx, "audio.volume", "{}", result);
+
+    EXPECT_EQ(Core::ERROR_GENERAL, rc);
+    EXPECT_TRUE(result.empty());
+}
+
 /* ---------- GetDeviceName: missing friendlyName -> falls back ---------- */
 
 TEST_F(SystemDelegateTest, AGC_L1_132_GetDeviceName_MissingFriendlyName)
@@ -1524,6 +1701,33 @@ TEST_F(SystemDelegateEmitTest, AGC_L1_146_HandleEvent_Unsubscribe_RemovesEmitter
     EXPECT_FALSE(registrationError);
     // After removal the notification should no longer be registered
     EXPECT_FALSE(systemDelegate->IsNotificationRegistered("Device.onHdrChanged"));
+}
+
+TEST_F(SystemDelegateTest, AGC_L1_188_SystemDelegateDestructorDiscardsQueuedWork)
+{
+    auto delegate = std::make_shared<SystemDelegate>(&service);
+    std::weak_ptr<SystemDelegate> observer(delegate);
+    std::atomic<bool> called(false);
+    auto job = delegate->_workerPool.Create(delegate, [&called](SystemDelegate&) {
+        called.store(true, std::memory_order_release);
+    });
+    ASSERT_TRUE(job.IsValid());
+
+    delegate.reset();
+    EXPECT_TRUE(observer.expired());
+    job->Dispatch();
+    EXPECT_FALSE(called.load(std::memory_order_acquire));
+}
+
+TEST_F(SystemDelegateTest, AGC_L1_189_SystemDelegateRejectsWorkAfterShutdown)
+{
+    auto delegate = std::make_shared<SystemDelegate>(&service);
+    delegate->_workerPool.Close();
+    Core::JSON::VariantContainer params;
+    delegate->OnDisplaySettingsResolutionChanged(params);
+    delegate->OnHdcpProfileDisplayConnectionChanged(params);
+    delegate->OnDisplaySettingsAudioFormatChanged(params);
+    EXPECT_TRUE(delegate->_workerPool.Closed());
 }
 
 } // namespace
