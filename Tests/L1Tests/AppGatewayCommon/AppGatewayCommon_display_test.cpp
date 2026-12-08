@@ -903,8 +903,8 @@ TEST_F(DisplayDelegateTest, AGC_L1_175_VideoOutputHdcp_NonInternalReturnsNone)
 }
 
 // TEST_ID: AGC_L1_176
-// GetVideoOutputCecActiveState: TV panel (internal display) should follow the TV-specific path.
-TEST_F(DisplayDelegateTest, AGC_L1_176_VideoOutputCecActiveState_TvPanelReturnsNotSupported)
+// GetVideoOutputCecActiveState: TV panel returns the Firebolt wrong-device-class error.
+TEST_F(DisplayDelegateTest, AGC_L1_176_VideoOutputCecActiveState_TvPanelReturnsWrongDeviceClassError)
 {
     displaySettingsDisp.SetHandler("getConnectedVideoDisplays", [](const std::string&, const std::string&, std::string& resp) {
         resp = R"({"connectedVideoDisplays":["Internal"],"success":true})";
@@ -915,7 +915,8 @@ TEST_F(DisplayDelegateTest, AGC_L1_176_VideoOutputCecActiveState_TvPanelReturnsN
     const auto rc = plugin.GetVideoOutputCecActiveState(result);
 
     EXPECT_EQ(Core::ERROR_UNAVAILABLE, rc);
-    EXPECT_EQ(result, "\"Wrong device class\"");
+    EXPECT_NE(string::npos, result.find("-50120"));
+    EXPECT_NE(string::npos, result.find("Wrong device class"));
 }
 
 // TEST_ID: AGC_L1_177
