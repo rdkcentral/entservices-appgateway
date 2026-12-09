@@ -28,6 +28,10 @@ if(PLUGIN_APPGATEWAY)
     set(SRC_FILES ${SRC_FILES} tests/AppGateway_L2Test.cpp)
 endif()
 
+if(PLUGIN_APPNOTIFICATIONS)
+    set(SRC_FILES ${SRC_FILES} tests/AppNotifications_L2Test.cpp)
+endif()
+
 add_library(${MODULE_NAME} SHARED ${SRC_FILES})
 
 set_target_properties(${MODULE_NAME} PROPERTIES
@@ -66,7 +70,9 @@ target_include_directories(
     ./tests
     ../../helpers
     ../../AppGateway
+    ../../AppNotifications
     ../../../entservices-apis/apis/AppGateway
+    ../../../entservices-apis/apis/AppNotifications
     ${CMAKE_INSTALL_PREFIX}/include
     )
 
