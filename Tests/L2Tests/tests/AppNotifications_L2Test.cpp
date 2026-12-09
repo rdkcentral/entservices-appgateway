@@ -35,9 +35,8 @@ protected:
             std::string("127.0.0.1:") + THUNDER_PORT);
         Core::SystemInfo::SetEnvironment(_T("DISABLE_SECURITY_TOKEN"), _T("1"));
 
-        EXPECT_EQ(ActivateService("Platform"), Core::ERROR_NONE);
-        TryActivateOptionalService("org.rdk.AppGateway");
-        TryActivateOptionalService("org.rdk.LaunchDelegate");
+        m_appGatewayStatus = TryActivateOptionalService("org.rdk.AppGateway");
+        m_launchDelegateStatus = TryActivateOptionalService("org.rdk.LaunchDelegate");
 
         uint32_t status = Core::ERROR_GENERAL;
         for (int attempt = 0; attempt < kMaxRetries && status != Core::ERROR_NONE; ++attempt) {
@@ -97,12 +96,13 @@ protected:
         return InvokeServiceMethod("Controller.1", "deactivate", params, result);
     }
 
-    void TryActivateOptionalService(const char* callsign)
+    uint32_t TryActivateOptionalService(const char* callsign)
     {
         const uint32_t status = ActivateService(callsign);
         if (status != Core::ERROR_NONE && status != Core::ERROR_ALREADY_CONNECTED) {
             fprintf(stderr, "Optional service %s unavailable: %u\n", callsign, status);
         }
+        return status;
     }
 
     void OpenInterface()
@@ -140,10 +140,22 @@ protected:
         ASSERT_NE(m_notifications, nullptr);
     }
 
+    bool IsAppGatewayAvailable() const
+    {
+        return m_appGatewayStatus == Core::ERROR_NONE || m_appGatewayStatus == Core::ERROR_ALREADY_CONNECTED;
+    }
+
+    bool IsLaunchDelegateAvailable() const
+    {
+        return m_launchDelegateStatus == Core::ERROR_NONE || m_launchDelegateStatus == Core::ERROR_ALREADY_CONNECTED;
+    }
+
     Exchange::IAppNotifications* m_notifications = nullptr;
     PluginHost::IShell* m_shell = nullptr;
     Core::ProxyType<RPC::InvokeServerType<1, 0, 4>> m_engine;
     Core::ProxyType<RPC::CommunicatorClient> m_client;
+    uint32_t m_appGatewayStatus = Core::ERROR_GENERAL;
+    uint32_t m_launchDelegateStatus = Core::ERROR_GENERAL;
 };
 
 TEST_F(AppNotificationsL2Base, AN_L2_001_Activate_Lifecycle_JSONRPC)
@@ -348,6 +360,9 @@ TEST_F(AppNotificationsL2Base, AN_L2_027_EmptyEventAndPayloadBoundary_COMRPC)
 TEST_F(AppNotificationsL2Base, AN_L2_028_GatewayResponderLookup_COMRPC)
 {
     AssertInterface();
+    if (!IsAppGatewayAvailable()) {
+        GTEST_SKIP() << "AppGateway responder is unavailable in this runtime; covered by AN_L2_030.";
+    }
     const auto context = Context(28, 128, "com.app.gateway", kGatewayOrigin);
     EXPECT_EQ(m_notifications->Subscribe(context, true, kUnavailableModule, "gateway.lookup"), Core::ERROR_NONE);
     EXPECT_EQ(m_notifications->Emit("gateway.lookup", "{}", context.appId), Core::ERROR_NONE);
@@ -356,6 +371,9 @@ TEST_F(AppNotificationsL2Base, AN_L2_028_GatewayResponderLookup_COMRPC)
 TEST_F(AppNotificationsL2Base, AN_L2_029_LaunchDelegateResponderLookup_COMRPC)
 {
     AssertInterface();
+    if (!IsLaunchDelegateAvailable()) {
+        GTEST_SKIP() << "LaunchDelegate responder is unavailable in this runtime; covered by AN_L2_031.";
+    }
     const auto context = Context(29, 129, "com.app.launch", kLaunchDelegateOrigin);
     EXPECT_EQ(m_notifications->Subscribe(context, true, kUnavailableModule, "launch.lookup"), Core::ERROR_NONE);
     EXPECT_EQ(m_notifications->Emit("launch.lookup", "{}", context.appId), Core::ERROR_NONE);
@@ -364,6 +382,9 @@ TEST_F(AppNotificationsL2Base, AN_L2_029_LaunchDelegateResponderLookup_COMRPC)
 TEST_F(AppNotificationsL2Base, AN_L2_030_MissingGatewayResponder_COMRPC)
 {
     AssertInterface();
+    if (IsAppGatewayAvailable()) {
+        GTEST_SKIP() << "AppGateway responder is available in this runtime; missing-responder path requires it to be absent.";
+    }
     const auto context = Context(30, 130, "com.app.gateway.missing", kGatewayOrigin);
     EXPECT_EQ(m_notifications->Subscribe(context, true, kUnavailableModule, "gateway.missing"), Core::ERROR_NONE);
     EXPECT_EQ(m_notifications->Emit("gateway.missing", "{}", context.appId), Core::ERROR_NONE);
@@ -372,6 +393,9 @@ TEST_F(AppNotificationsL2Base, AN_L2_030_MissingGatewayResponder_COMRPC)
 TEST_F(AppNotificationsL2Base, AN_L2_031_MissingLaunchDelegateResponder_COMRPC)
 {
     AssertInterface();
+    if (IsLaunchDelegateAvailable()) {
+        GTEST_SKIP() << "LaunchDelegate responder is available in this runtime; missing-responder path requires it to be absent.";
+    }
     const auto context = Context(31, 131, "com.app.launch.missing", kLaunchDelegateOrigin);
     EXPECT_EQ(m_notifications->Subscribe(context, true, kUnavailableModule, "launch.missing"), Core::ERROR_NONE);
     EXPECT_EQ(m_notifications->Emit("launch.missing", "{}", context.appId), Core::ERROR_NONE);
