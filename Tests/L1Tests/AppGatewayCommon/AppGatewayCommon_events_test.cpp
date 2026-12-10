@@ -1003,8 +1003,7 @@ TEST_F(UserSettingsNotificationTest, AGC_L1_303_UserSettings_OnVoiceGuidanceChan
     // VoiceGuidance.onEnabledChanged must be accepted at subscription and dispatched as a boolean
     bool status = false;
     plugin.HandleAppEventNotifier(emitter, "VoiceGuidance.onEnabledChanged", true, status);
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    ASSERT_NE(capturedUSNotification, nullptr);
+    ASSERT_TRUE(WaitForUserSettingsRegistration("VoiceGuidance.onEnabledChanged", emitter));
 
     EXPECT_CALL(*emitter, Emit(::testing::HasSubstr("VoiceGuidance.onEnabledChanged"), ::testing::StrEq("true"), _)).Times(::testing::AtLeast(1));
     capturedUSNotification->OnVoiceGuidanceChanged(true);
@@ -1021,8 +1020,7 @@ TEST_F(UserSettingsNotificationTest, AGC_L1_304_UserSettings_OnAudioDescriptionC
     // AudioDescriptions.onEnabledChanged must be accepted at subscription and dispatched as a boolean
     bool status = false;
     plugin.HandleAppEventNotifier(emitter, "AudioDescriptions.onEnabledChanged", true, status);
-    std::this_thread::sleep_for(std::chrono::milliseconds(50));
-    ASSERT_NE(capturedUSNotification, nullptr);
+    ASSERT_TRUE(WaitForUserSettingsRegistration("AudioDescriptions.onEnabledChanged", emitter));
 
     EXPECT_CALL(*emitter, Emit(::testing::HasSubstr("AudioDescriptions.onEnabledChanged"), ::testing::StrEq("true"), _)).Times(::testing::AtLeast(1));
     capturedUSNotification->OnAudioDescriptionChanged(true);
