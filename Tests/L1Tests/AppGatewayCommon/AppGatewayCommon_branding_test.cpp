@@ -123,13 +123,13 @@ public:
     MOCK_METHOD(Core::hresult, FirmwareVersion, (Exchange::IDeviceInfo::FirmwareversionInfo&), (const, override));
     MOCK_METHOD(Core::hresult, DisplayBrandName, (Exchange::IDeviceInfo::DeviceDisplayBrandName&), (const, override));
     MOCK_METHOD(Core::hresult, DisplayBrandName, (const string&), (override));
+    MOCK_METHOD(Core::hresult, DeviceType, (Exchange::IDeviceInfo::DeviceTypeInfos&), (const, override));
 
     // No-op stubs for remaining pure virtuals
     Core::hresult SerialNumber(Exchange::IDeviceInfo::DeviceSerialNo&)  const override { return Core::ERROR_UNAVAILABLE; }
     Core::hresult Sku(Exchange::IDeviceInfo::DeviceModelNo&)            const override { return Core::ERROR_UNAVAILABLE; }
     Core::hresult Make(Exchange::IDeviceInfo::DeviceMake&)              const override { return Core::ERROR_UNAVAILABLE; }
     Core::hresult Model(Exchange::IDeviceInfo::DeviceModel&)            const override { return Core::ERROR_UNAVAILABLE; }
-    Core::hresult DeviceType(Exchange::IDeviceInfo::DeviceTypeInfos&)   const override { return Core::ERROR_UNAVAILABLE; }
     Core::hresult SocName(Exchange::IDeviceInfo::DeviceSoc&)            const override { return Core::ERROR_UNAVAILABLE; }
     Core::hresult DistributorId(Exchange::IDeviceInfo::DeviceDistId&)   const override { return Core::ERROR_UNAVAILABLE; }
     Core::hresult Brand(Exchange::IDeviceInfo::DeviceBrand&)            const override { return Core::ERROR_UNAVAILABLE; }
@@ -671,6 +671,67 @@ TEST_F(BrandingApiTest, AGC_L1_256_CaseInsensitiveRouting)
     EXPECT_EQ(Core::ERROR_NONE,
               plugin.HandleAppGatewayRequest(ctx, "device.brandname", "{}", result));
     EXPECT_EQ("\"Example Brand\"", result);
+}
+
+// ============================================================================
+// Audio.volume / Audio.mute device class tests (here to reuse MockDeviceInfo)
+// ============================================================================
+static void SetDeviceType(MockDeviceInfo& deviceInfo, const Exchange::IDeviceInfo::DeviceTypeInfo type)
+{
+    ON_CALL(deviceInfo, DeviceType(_))
+        .WillByDefault(Invoke([type](Exchange::IDeviceInfo::DeviceTypeInfos& out) {
+            out.devicetype = type;
+            return Core::ERROR_NONE;
+        }));
+}
+
+// Both getters must get past the device class check and ask for AudioOutput.
+// AudioOutput is not provided here, so they then fail without a Firebolt error.
+static void ExpectAudioGettersReachAudioOutput(NiceMock<ServiceMock>& service, Core::Sink<AppGatewayCommon>& plugin)
+{
+    EXPECT_CALL(service, QueryInterfaceByCallsign(_, _)).Times(AnyNumber());
+    EXPECT_CALL(service, QueryInterfaceByCallsign(Exchange::IAudioOutput::ID, StrEq("org.rdk.AudioOutput")))
+        .Times(2)
+        .WillRepeatedly(Return(nullptr));
+
+    const auto ctx = MakeCtx();
+    for (const char* method : { "Audio.volume", "Audio.mute" }) {
+        string result;
+        EXPECT_EQ(Core::ERROR_UNAVAILABLE, plugin.HandleAppGatewayRequest(ctx, method, "{}", result)) << method;
+        EXPECT_TRUE(result.empty()) << method << " returned " << result;
+    }
+}
+
+/* AGC_L1_265 - Audio.volume / Audio.mute on STB: Wrong device class, AudioOutput not used */
+TEST_F(BrandingApiTest, AGC_L1_265_AudioGetters_Stb_ReturnWrongDeviceClass)
+{
+    EXPECT_CALL(service, QueryInterfaceByCallsign(_, _)).Times(AnyNumber());
+    EXPECT_CALL(service, QueryInterfaceByCallsign(Exchange::IAudioOutput::ID, _)).Times(0);
+
+    const auto ctx = MakeCtx();
+    for (const auto type : { Exchange::IDeviceInfo::DEVICE_TYPE_IPSTB, Exchange::IDeviceInfo::DEVICE_TYPE_QAMIPSTB }) {
+        SetDeviceType(*mockDi, type);
+        for (const char* method : { "Audio.volume", "Audio.mute" }) {
+            string result;
+            EXPECT_EQ(Core::ERROR_UNAVAILABLE, plugin.HandleAppGatewayRequest(ctx, method, "{}", result)) << method;
+            EXPECT_NE(string::npos, result.find("-50120")) << method << " returned " << result;
+            EXPECT_NE(string::npos, result.find("Wrong device class")) << method << " returned " << result;
+        }
+    }
+}
+
+/* AGC_L1_266 - Audio.volume / Audio.mute on TV: not rejected */
+TEST_F(BrandingApiTest, AGC_L1_266_AudioGetters_Tv_ReachAudioOutput)
+{
+    SetDeviceType(*mockDi, Exchange::IDeviceInfo::DEVICE_TYPE_IPTV);
+    ExpectAudioGettersReachAudioOutput(service, plugin);
+}
+
+/* AGC_L1_267 - Audio.volume / Audio.mute when the device class cannot be read: not rejected */
+TEST_F(BrandingApiTest, AGC_L1_267_AudioGetters_DeviceTypeFails_ReachAudioOutput)
+{
+    ON_CALL(*mockDi, DeviceType(_)).WillByDefault(Return(Core::ERROR_GENERAL));
+    ExpectAudioGettersReachAudioOutput(service, plugin);
 }
 
 } // namespace

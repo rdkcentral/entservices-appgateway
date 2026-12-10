@@ -1557,6 +1557,34 @@ protected:
 
         return emitter;
     }
+
+    // Subscribes an emitter to `event` on the AvOutputDelegate, runs `trigger`
+    // and returns the payload the emitter received.
+    std::string CaptureAvOutputPayload(const std::string& event, const std::function<void()>& trigger)
+    {
+        MockEmitter* emitter = new MockEmitter();
+        heapEmitters.push_back(emitter);
+        emitter->AddRef();
+
+        auto avOutputDelegate = plugin.mDelegate->getAvOutputDelegate();
+        EXPECT_NE(avOutputDelegate, nullptr);
+        avOutputDelegate->AddNotification(event, emitter);
+
+        auto emitted = std::make_shared<std::promise<std::string>>();
+        auto payload = emitted->get_future();
+        EXPECT_CALL(*emitter, Emit(::testing::StrEq(event), _, _))
+            .WillOnce(::testing::Invoke([emitted](const string&, const string& received, const string&) {
+                emitted->set_value(received);
+            }));
+
+        trigger();
+
+        if (std::future_status::ready != payload.wait_for(std::chrono::seconds(5))) {
+            ADD_FAILURE() << "No " << event << " emitted";
+            return {};
+        }
+        return payload.get();
+    }
 };
 
 TEST_F(SystemDelegateEmitTest, AGC_L1_140_EmitOnScreenResolutionChanged_DispatchesToEmitter)
@@ -1701,6 +1729,38 @@ TEST_F(SystemDelegateEmitTest, AGC_L1_146_HandleEvent_Unsubscribe_RemovesEmitter
     EXPECT_FALSE(registrationError);
     // After removal the notification should no longer be registered
     EXPECT_FALSE(systemDelegate->IsNotificationRegistered("Device.onHdrChanged"));
+}
+
+// Audio.onVolumeChanged and Audio.onMuteChanged send {"value": X}, without the audio port.
+
+TEST_F(SystemDelegateEmitTest, AGC_L1_262_AudioVolumeChanged_PayloadIsValueOnly)
+{
+    auto avOutputDelegate = plugin.mDelegate->getAvOutputDelegate();
+    ASSERT_NE(avOutputDelegate, nullptr);
+
+    EXPECT_EQ(R"({"value":75})", CaptureAvOutputPayload("Audio.onVolumeChanged", [&] {
+        avOutputDelegate->OnVolumeLevelChanged("HDMI0", 75);
+    }));
+}
+
+TEST_F(SystemDelegateEmitTest, AGC_L1_263_AudioMuteChanged_Muted_PayloadIsValueOnly)
+{
+    auto avOutputDelegate = plugin.mDelegate->getAvOutputDelegate();
+    ASSERT_NE(avOutputDelegate, nullptr);
+
+    EXPECT_EQ(R"({"value":true})", CaptureAvOutputPayload("Audio.onMuteChanged", [&] {
+        avOutputDelegate->OnMuteStatusChanged("HDMI0", true);
+    }));
+}
+
+TEST_F(SystemDelegateEmitTest, AGC_L1_264_AudioMuteChanged_Unmuted_PayloadIsValueOnly)
+{
+    auto avOutputDelegate = plugin.mDelegate->getAvOutputDelegate();
+    ASSERT_NE(avOutputDelegate, nullptr);
+
+    EXPECT_EQ(R"({"value":false})", CaptureAvOutputPayload("Audio.onMuteChanged", [&] {
+        avOutputDelegate->OnMuteStatusChanged("", false);
+    }));
 }
 
 TEST_F(SystemDelegateTest, AGC_L1_188_SystemDelegateDestructorDiscardsQueuedWork)

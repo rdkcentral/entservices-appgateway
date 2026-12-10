@@ -25,6 +25,7 @@
 #include <plugins/plugins.h>
 
 #include "BaseEventDelegate.h"
+#include "ObjectUtils.h"
 #include "UtilsController.h"
 #include "UtilsLogging.h"
 
@@ -226,27 +227,19 @@ private:
             payload.c_str());
     }
 
-    void OnVolumeLevelChanged(const std::string& audioPort, const uint32_t volumeLevel)
+    // Single-value events are sent as {"value": X}. The audio port is not part of the
+    // Firebolt API, so it is not forwarded.
+    void OnVolumeLevelChanged(const std::string& /* audioPort */, const uint32_t volumeLevel)
     {
-        std::string payload;
-        if (audioPort.empty()) {
-            payload = std::string("{\"volume\":") + std::to_string(volumeLevel) + "}";
-        } else {
-            payload = std::string("{\"audioPort\":\"") + audioPort + "\",\"volume\":" + std::to_string(volumeLevel) + "}";
-        }
+        const std::string payload = ObjectUtils::CreateUInt32Object(volumeLevel);
         Dispatch(EVENT_ON_AUDIO_VOLUME_CHANGED, payload);
         LOGINFO("[AppGatewayCommon|AudioOutput.onVolumeLevelChanged] Dispatched payload=%s",
             payload.c_str());
     }
 
-    void OnMuteStatusChanged(const std::string& audioPort, const bool muted)
+    void OnMuteStatusChanged(const std::string& /* audioPort */, const bool muted)
     {
-        std::string payload;
-        if (audioPort.empty()) {
-            payload = std::string("{\"muted\":") + (muted ? "true" : "false") + "}";
-        } else {
-            payload = std::string("{\"audioPort\":\"") + audioPort + "\",\"muted\":" + (muted ? "true" : "false") + "}";
-        }
+        const std::string payload = ObjectUtils::CreateBooleanJsonString("value", muted);
         Dispatch(EVENT_ON_AUDIO_MUTE_CHANGED, payload);
         LOGINFO("[AppGatewayCommon|AudioOutput.onMuteStatusChanged] Dispatched payload=%s",
             payload.c_str());
