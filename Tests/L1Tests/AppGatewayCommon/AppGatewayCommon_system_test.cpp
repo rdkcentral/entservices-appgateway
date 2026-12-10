@@ -1579,7 +1579,7 @@ protected:
 
         trigger();
 
-        if (payload.wait_for(std::chrono::seconds(5)) != std::future_status::ready) {
+        if (std::future_status::ready != payload.wait_for(std::chrono::seconds(5))) {
             ADD_FAILURE() << "No " << event << " emitted";
             return {};
         }
