@@ -1522,7 +1522,7 @@ Core::hresult AppGatewayCommon::SpeechSynthesisSpeak(const Exchange::GatewayCont
         static bool RejectNonTvDevice(const std::shared_ptr<SystemDelegate>& systemDelegate, string& result)
         {
             std::string deviceClass;
-            if (!systemDelegate || (systemDelegate->GetDeviceClass(deviceClass) != Core::ERROR_NONE) || (deviceClass == "\"tv\"")) {
+            if (!systemDelegate || (Core::ERROR_NONE != systemDelegate->GetDeviceClass(deviceClass)) || ("\"tv\"" == deviceClass)) {
                 return false;
             }
 
