@@ -22,7 +22,9 @@
 #include "UtilsLogging.h"
 #include "ContextUtils.h"
 #include "UtilsFirebolt.h"
+#include <cerrno>
 #include <cmath>
+#include <cstdlib>
 #include <mutex>
 #include <limits>
 #include "ObjectUtils.h"
@@ -32,6 +34,14 @@
 #define TTS_CALLSIGN "org.rdk.TextToSpeech"
 #define APP_API_METHOD_PREFIX "TextToSpeech."
 #define APP_SPEECH_SYNTHESIS_METHOD_PREFIX "SpeechSynthesis."
+// Accepted ranges for SpeechSynthesis.speak numeric options.
+#define TTS_VOLUME_MIN 0.0
+#define TTS_VOLUME_MAX 1.0
+#define TTS_RATE_MIN 0.1
+#define TTS_RATE_MAX 10.0
+#define TTS_PITCH_MIN 0.0
+#define TTS_PITCH_MAX 2.0
+
 
 using namespace WPEFramework;
 
@@ -362,16 +372,23 @@ private:
         return true;
     }
 
-    static bool TryGetDoubleField(const Core::JSON::VariantContainer& container, const char* fieldName, double& value)
+    // Parses once and returns false when the field is missing, not a number, or outside [minValue, maxValue].
+    static bool TryGetDoubleField(const Core::JSON::VariantContainer& container, const char* fieldName,
+                                  double minValue, double maxValue, double& value)
     {
         if (!container.HasLabel(fieldName)) {
             return false;
         }
-        const auto& field = container.Get(fieldName);
-        if (field.Content() != Core::JSON::Variant::type::NUMBER) {
+        // Raw token text: Variant::Float()/Double() return 0 for decimals in this build.
+        const std::string text = container.Get(fieldName).String();
+        char* end = nullptr;
+        errno = 0;
+        const double parsed = std::strtod(text.c_str(), &end);
+        // Negated comparison also rejects NaN.
+        if ((end == text.c_str()) || (errno != 0) || !(parsed >= minValue && parsed <= maxValue)) {
             return false;
         }
-        value = field.Number();
+        value = parsed;
         return true;
     }
 
@@ -487,13 +504,13 @@ private:
         if (TryGetStringField(container, "voice", stringValue)) {
             utterance.voice = std::move(stringValue);
         }
-        if (TryGetDoubleField(container, "volume", numericValue)) {
+        if (TryGetDoubleField(container, "volume", TTS_VOLUME_MIN, TTS_VOLUME_MAX, numericValue)) {
             utterance.volume = numericValue;
         }
-        if (TryGetDoubleField(container, "rate", numericValue)) {
+        if (TryGetDoubleField(container, "rate", TTS_RATE_MIN, TTS_RATE_MAX, numericValue)) {
             utterance.rate = numericValue;
         }
-        if (TryGetDoubleField(container, "pitch", numericValue)) {
+        if (TryGetDoubleField(container, "pitch", TTS_PITCH_MIN, TTS_PITCH_MAX, numericValue)) {
             utterance.pitch = numericValue;
         }
     }
