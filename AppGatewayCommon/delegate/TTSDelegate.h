@@ -207,6 +207,19 @@ public:
             return BadSpeechSynthesisRequest("SpeechSynthesis.speak requires a non-empty 'text' field", result);
         }
 
+        Exchange::ITextToSpeech::SpeechUtterance utterance{};
+        utterance.language = "";
+        utterance.voice = "";
+        utterance.volume = -1.0;
+        utterance.rate = -1.0;
+        utterance.pitch = -1.0;
+
+        // Validate every field before touching the TTS interface, so a malformed request is reported as a bad request even when TTS is down.
+        const char* invalidField = ApplyUtteranceOverrides(params, utterance);
+        if (invalidField != nullptr) {
+            return BadSpeechSynthesisRequest(std::string("SpeechSynthesis.speak has an invalid '") + invalidField + "' value", result);
+        }
+
         auto* tts = GetTTS();
         if (nullptr == tts) {
             ErrorUtils::NotAvailable(result);
@@ -215,19 +228,6 @@ public:
 
         Exchange::ITextToSpeech::TTSErrorDetail detailStatus = Exchange::ITextToSpeech::TTS_OK;
         uint32_t utteranceId = 0;
-
-        Exchange::ITextToSpeech::SpeechUtterance utterance{};
-        utterance.language = "";
-        utterance.voice = "";
-        utterance.volume = -1.0;
-        utterance.rate = -1.0;
-        utterance.pitch = -1.0;
-
-        const char* invalidField = ApplyUtteranceOverrides(params, utterance);
-        // Validate every numeric field before touching the TTS interface.
-        if (invalidField != nullptr) {
-            return BadSpeechSynthesisRequest(std::string("SpeechSynthesis.speak has an invalid '") + invalidField + "' value", result);
-        }
 
         const auto status = tts->SpeakWithUtterance(appId, utterance, text, utteranceId, detailStatus);
 
@@ -497,6 +497,8 @@ private:
     {
         std::string stringValue;
         if (TryGetStringField(params, "lang", stringValue)) {
+            utterance.language = stringValue;
+        } else if (TryGetStringField(params, "language", stringValue)) {
             utterance.language = stringValue;
         }
         // An empty voice means "use the default voice", so it is ignored.
