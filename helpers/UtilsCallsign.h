@@ -40,11 +40,10 @@ class ConfigUtils {
     public:
         // Use this class to check whether App Managers are required to be used
         // Note: App Managers are not enabled by default in all build configurations.
+        // Evaluated once on first use; the file check is not repeated on every call.
         static bool useAppManagers() {
-            if (Utils::fileExists(RDKAPPMANAGERS_PATH)) {
-                return true;
-            }
-            return false;
+            static const bool enabled = Utils::fileExists(RDKAPPMANAGERS_PATH);
+            return enabled;
         }
 };
 #endif
