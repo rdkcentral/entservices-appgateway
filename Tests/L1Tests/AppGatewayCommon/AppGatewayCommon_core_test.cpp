@@ -482,6 +482,15 @@ protected:
         string result;
         plugin.HandleAppGatewayRequest(ctx, "SpeechSynthesis.speak", payload, result);
         return captured;
+    // Sends SpeechSynthesis.speak and expects a bad request without reaching the TTS interface.
+    void ExpectRejected(const string& payload)
+    {
+        EXPECT_CALL(mockTTS, SpeakWithUtterance(_, _, _, _, _)).Times(0);
+
+        Exchange::GatewayContext ctx;
+        ctx.appId = "test.app";
+        string result;
+        EXPECT_EQ(Core::ERROR_BAD_REQUEST, plugin.HandleAppGatewayRequest(ctx, "SpeechSynthesis.speak", payload, result));
     }
 };
 
@@ -492,22 +501,35 @@ TEST_F(TTSSpeakRangeTest, AGC_L1_TTS_VolumeBoundsAccepted)
     EXPECT_DOUBLE_EQ(0.8, Speak(R"({"text":"hi","volume":0.8})").volume);
 }
 
-TEST_F(TTSSpeakRangeTest, AGC_L1_TTS_VolumeOutOfRangeIgnored)
+TEST_F(TTSSpeakRangeTest, AGC_L1_TTS_OutOfRangeRejected)
 {
-    EXPECT_DOUBLE_EQ(-1.0, Speak(R"({"text":"hi","volume":1.01})").volume);
-    EXPECT_DOUBLE_EQ(-1.0, Speak(R"({"text":"hi","volume":-0.1})").volume);
+    ExpectRejected(R"({"text":"hi","volume":1.01})");
+    ExpectRejected(R"({"text":"hi","volume":-0.1})");
+    ExpectRejected(R"({"text":"hi","rate":0.09})");
+    ExpectRejected(R"({"text":"hi","pitch":2.5})");
+}
+
+TEST_F(TTSSpeakRangeTest, AGC_L1_TTS_NonNumericRejected)
+{
+    ExpectRejected(R"({"text":"hi","volume":"0.5"})");
+    ExpectRejected(R"({"text":"hi","volume":"0.5junk"})");
+    ExpectRejected(R"({"text":"hi","rate":true})");
 }
 
 TEST_F(TTSSpeakRangeTest, AGC_L1_TTS_RateAndPitchBounds)
 {
     EXPECT_DOUBLE_EQ(0.1, Speak(R"({"text":"hi","rate":0.1})").rate);
     EXPECT_DOUBLE_EQ(10.0, Speak(R"({"text":"hi","rate":10})").rate);
-    EXPECT_DOUBLE_EQ(-1.0, Speak(R"({"text":"hi","rate":0.09})").rate);
-    EXPECT_DOUBLE_EQ(-1.0, Speak(R"({"text":"hi","rate":10.01})").rate);
-
     EXPECT_DOUBLE_EQ(0.0, Speak(R"({"text":"hi","pitch":0})").pitch);
     EXPECT_DOUBLE_EQ(2.0, Speak(R"({"text":"hi","pitch":2})").pitch);
-    EXPECT_DOUBLE_EQ(-1.0, Speak(R"({"text":"hi","pitch":2.5})").pitch);
+}
+
+TEST_F(TTSSpeakRangeTest, AGC_L1_TTS_OmittedFieldsKeepDefaults)
+{
+    const auto utterance = Speak(R"({"text":"hi"})");
+    EXPECT_DOUBLE_EQ(-1.0, utterance.volume);
+    EXPECT_DOUBLE_EQ(-1.0, utterance.rate);
+    EXPECT_DOUBLE_EQ(-1.0, utterance.pitch);
 }
 
 TEST_F(TTSSpeakRangeTest, AGC_L1_TTS_OptionsVolumeApplied)

@@ -1062,9 +1062,8 @@ uint32_t Test_HandleRequest_TextToSpeechSpeak_CaseInsensitive()
     return tr.failures;
 }
 
-// texttospeech.speak with an out-of-range volume is not rejected; the field is ignored
-// and the request reaches the TTS availability check (ERROR_UNAVAILABLE in L0).
-uint32_t Test_HandleRequest_TextToSpeechSpeak_OutOfRangeVolumeIgnored()
+// SpeechSynthesis.speak with an out-of-range volume is rejected before the TTS interface is needed.
+uint32_t Test_HandleRequest_TextToSpeechSpeak_OutOfRangeVolumeRejected()
 {
     TestResult tr;
     PluginAndService& ps = SharedFixture::instance().ps();
@@ -1073,7 +1072,7 @@ uint32_t Test_HandleRequest_TextToSpeechSpeak_OutOfRangeVolumeIgnored()
     std::string result;
     Exchange::GatewayContext ctx = DefaultContext();
 
-    const uint32_t rc = handler->HandleAppGatewayRequest(ctx, "texttospeech.speak", R"({"text":"Hello","volume":5})", result);
-    ExpectEqU32(tr, rc, ERROR_UNAVAILABLE, "texttospeech.speak with out-of-range volume is not rejected as bad request");
+    const uint32_t rc = handler->HandleAppGatewayRequest(ctx, "SpeechSynthesis.speak", R"({"text":"Hello","volume":5})", result);
+    ExpectEqU32(tr, rc, ERROR_BAD_REQUEST, "SpeechSynthesis.speak with out-of-range volume returns bad request");
     return tr.failures;
 }

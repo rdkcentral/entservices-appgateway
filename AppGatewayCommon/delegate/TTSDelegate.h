@@ -230,11 +230,13 @@ public:
         utterance.rate = -1.0;
         utterance.pitch = -1.0;
 
-        ApplyUtteranceOverrides(params, utterance);
-
+        // Stays empty when 'options' is absent, so the checks below simply find no fields.
         Core::JSON::VariantContainer options;
-        if (TryGetObjectField(params, "options", options)) {
-            ApplyUtteranceOverrides(options, utterance);
+        TryGetObjectField(params, "options", options);
+        const char* invalidField = ApplyUtteranceOverrides(params, options, utterance);
+        // Validate every numeric field before touching the TTS interface.
+        if (invalidField != nullptr && *invalidField != '\0') {
+            return BadSpeechSynthesisRequest(std::string("SpeechSynthesis.speak has an invalid '") + invalidField + "' value", result);
         }
 
         const auto status = tts->SpeakWithUtterance(appId, utterance, text, utteranceId, detailStatus);
@@ -372,24 +374,32 @@ private:
         return true;
     }
 
-    // Parses once and returns false when the field is missing, not a number, or outside [minValue, maxValue].
-    static bool TryGetDoubleField(const Core::JSON::VariantContainer& container, const char* fieldName,
-                                  double minValue, double maxValue, double& value)
+    enum class NumericFieldStatus { Absent, Valid, Invalid };
+
+    // Single pass per field: absent, or type-checked, fully parsed and range-checked into value.
+    static NumericFieldStatus TryGetNumericField(const Core::JSON::VariantContainer& container, const char* fieldName,
+                                                 double minValue, double maxValue, double& value)
     {
         if (!container.HasLabel(fieldName)) {
-            return false;
+            return NumericFieldStatus::Absent;
+        }
+        const auto& field = container.Get(fieldName);
+        const auto type = field.Content();
+        if ((type != Core::JSON::Variant::type::NUMBER) && (type != Core::JSON::Variant::type::FLOAT) &&
+            (type != Core::JSON::Variant::type::DOUBLE)) {
+            return NumericFieldStatus::Invalid;
         }
         // Raw token text: Variant::Float()/Double() return 0 for decimals in this build.
-        const std::string text = container.Get(fieldName).String();
+        const std::string text = field.String();
         char* end = nullptr;
         errno = 0;
         const double parsed = std::strtod(text.c_str(), &end);
         // Negated comparison also rejects NaN.
-        if ((end == text.c_str()) || (errno != 0) || !(parsed >= minValue && parsed <= maxValue)) {
-            return false;
+        if ((end == text.c_str()) || (*end != '\0') || (errno != 0) || !(parsed >= minValue && parsed <= maxValue)) {
+            return NumericFieldStatus::Invalid;
         }
         value = parsed;
-        return true;
+        return NumericFieldStatus::Valid;
     }
 
     static bool TryGetUInt32Field(const Core::JSON::VariantContainer& container, const char* fieldName, uint32_t& value)
@@ -492,27 +502,53 @@ private:
         }
     }
 
-    static void ApplyUtteranceOverrides(const Core::JSON::VariantContainer& container,
-                                        Exchange::ITextToSpeech::SpeechUtterance& utterance)
+    // Returns the name of the first present numeric field that is invalid, or nullptr when all are valid.
+    // Applies params, then options (options wins). Returns the name of the first invalid numeric field, or nullptr.
+    static const char* ApplyUtteranceOverrides(const Core::JSON::VariantContainer& params,
+                                               const Core::JSON::VariantContainer& options,
+                                               Exchange::ITextToSpeech::SpeechUtterance& utterance)
     {
         std::string stringValue;
-        double numericValue = 0.0;
+        if (TryGetStringField(params, "lang", stringValue) || TryGetStringField(params, "language", stringValue)) {
+            utterance.language = stringValue;
+        }
+        if (TryGetStringField(options, "lang", stringValue) || TryGetStringField(options, "language", stringValue)) {
+            utterance.language = stringValue;
+        }
+        // An empty voice means "use the default voice", so it is ignored.
+        if (TryGetStringField(params, "voice", stringValue) && !stringValue.empty()) {
+            utterance.voice = stringValue;
+        }
+        if (TryGetStringField(options, "voice", stringValue) && !stringValue.empty()) {
+            utterance.voice = stringValue;
+        }
 
-        if (TryGetStringField(container, "lang", stringValue) || TryGetStringField(container, "language", stringValue)) {
-            utterance.language = std::move(stringValue);
+        const auto applyNumeric = [&](const char* name, double minValue, double maxValue, double& target) -> const char* {
+            double fromParams = 0.0;
+            double fromOptions = 0.0;
+            const auto paramsStatus = TryGetNumericField(params, name, minValue, maxValue, fromParams);
+            const auto optionsStatus = TryGetNumericField(options, name, minValue, maxValue, fromOptions);
+            if ((paramsStatus == NumericFieldStatus::Invalid) || (optionsStatus == NumericFieldStatus::Invalid)) {
+                return name;
+            }
+            if (optionsStatus == NumericFieldStatus::Valid) {
+                target = fromOptions;
+            } else if (paramsStatus == NumericFieldStatus::Valid) {
+                target = fromParams;
+            }
+            return nullptr;
+        };
+
+        if (const char* invalid = applyNumeric("volume", TTS_VOLUME_MIN, TTS_VOLUME_MAX, utterance.volume)) {
+            return invalid;
         }
-        if (TryGetStringField(container, "voice", stringValue)) {
-            utterance.voice = std::move(stringValue);
+        if (const char* invalid = applyNumeric("rate", TTS_RATE_MIN, TTS_RATE_MAX, utterance.rate)) {
+            return invalid;
         }
-        if (TryGetDoubleField(container, "volume", TTS_VOLUME_MIN, TTS_VOLUME_MAX, numericValue)) {
-            utterance.volume = numericValue;
+        if (const char* invalid = applyNumeric("pitch", TTS_PITCH_MIN, TTS_PITCH_MAX, utterance.pitch)) {
+            return invalid;
         }
-        if (TryGetDoubleField(container, "rate", TTS_RATE_MIN, TTS_RATE_MAX, numericValue)) {
-            utterance.rate = numericValue;
-        }
-        if (TryGetDoubleField(container, "pitch", TTS_PITCH_MIN, TTS_PITCH_MAX, numericValue)) {
-            utterance.pitch = numericValue;
-        }
+        return nullptr;
     }
 
     static std::string SerializeVoiceInfo(const Exchange::ITextToSpeech::VoiceInfo& voice)
