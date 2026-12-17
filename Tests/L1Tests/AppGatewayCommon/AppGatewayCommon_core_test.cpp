@@ -480,7 +480,7 @@ protected:
         Exchange::GatewayContext ctx;
         ctx.appId = "test.app";
         string result;
-        plugin.HandleAppGatewayRequest(ctx, "texttospeech.speak", payload, result);
+        plugin.HandleAppGatewayRequest(ctx, "SpeechSynthesis.speak", payload, result);
         return captured;
     }
 };
