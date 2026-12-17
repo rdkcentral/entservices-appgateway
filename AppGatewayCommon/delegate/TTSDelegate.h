@@ -497,13 +497,13 @@ private:
     {
         std::string stringValue;
         if (TryGetStringField(params, "lang", stringValue)) {
-            utterance.language = stringValue;
+            utterance.language = std::move(stringValue);
         } else if (TryGetStringField(params, "language", stringValue)) {
-            utterance.language = stringValue;
+            utterance.language = std::move(stringValue);
         }
         // An empty voice means "use the default voice", so it is ignored.
         if (TryGetStringField(params, "voice", stringValue) && !stringValue.empty()) {
-            utterance.voice = stringValue;
+            utterance.voice = std::move(stringValue);
         }
 
         const auto applyNumeric = [&](const char* name, double& target) -> const char* {
