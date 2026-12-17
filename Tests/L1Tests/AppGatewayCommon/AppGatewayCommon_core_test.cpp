@@ -32,6 +32,7 @@
 AGW_DEFINE_TELEMETRY_CLIENT(AGW_PLUGIN_APPGATEWAYCOMMON)
 
 #include "ServiceMock.h"
+#include "MockTextToSpeech.h"
 #include "ThunderPortability.h"
 #include "WorkerPoolImplementation.h"
 
@@ -429,6 +430,111 @@ TEST_F(AppGatewayCommonTest, AGC_L1_017_CaseInsensitiveRouting_UnknownAndKnown)
     result.clear();
     // With null delegate the top-level guard fires before routing, so unknown methods also return ERROR_UNAVAILABLE
     EXPECT_EQ(Core::ERROR_UNAVAILABLE, plugin.HandleAppGatewayRequest(ctx, "Not.A.Method", "{}", result));
+}
+
+// ---------- SpeechSynthesis.speak numeric range handling ----------
+
+class TTSSpeakRangeTest : public ::testing::Test {
+protected:
+    Core::Sink<AppGatewayCommon> plugin;
+    NiceMock<ServiceMock> service;
+    NiceMock<MockTextToSpeech> mockTTS;
+
+    void SetUp() override
+    {
+        ON_CALL(service, QueryInterfaceByCallsign(_, _))
+            .WillByDefault(Return(nullptr));
+        ON_CALL(service, QueryInterfaceByCallsign(Exchange::ITextToSpeech::ID, ::testing::StrEq("org.rdk.TextToSpeech")))
+            .WillByDefault(::testing::Invoke([this](uint32_t, const string&) -> void* {
+                mockTTS.AddRef();
+                return static_cast<Exchange::ITextToSpeech*>(&mockTTS);
+            }));
+        EXPECT_CALL(service, AddRef()).Times(AnyNumber());
+        EXPECT_CALL(service, Release()).Times(AnyNumber()).WillRepeatedly(Return(Core::ERROR_NONE));
+        EXPECT_CALL(mockTTS, Register(_)).Times(AnyNumber()).WillRepeatedly(Return(Core::ERROR_NONE));
+        EXPECT_CALL(mockTTS, Unregister(_)).Times(AnyNumber()).WillRepeatedly(Return(Core::ERROR_NONE));
+
+        ASSERT_TRUE(plugin.Initialize(&service).empty());
+    }
+
+    void TearDown() override
+    {
+        plugin.Deinitialize(&service);
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+
+    // Sends SpeechSynthesis.speak and captures the utterance handed to the TTS interface.
+    Exchange::ITextToSpeech::SpeechUtterance Speak(const string& payload)
+    {
+        Exchange::ITextToSpeech::SpeechUtterance captured{};
+        EXPECT_CALL(mockTTS, SpeakWithUtterance(_, _, _, _, _))
+            .WillOnce(::testing::Invoke([&captured](const string&, const Exchange::ITextToSpeech::SpeechUtterance& utterance,
+                                                    const string&, uint32_t& speechId,
+                                                    Exchange::ITextToSpeech::TTSErrorDetail& status) {
+                captured = utterance;
+                speechId = 1;
+                status = Exchange::ITextToSpeech::TTS_OK;
+                return Core::ERROR_NONE;
+            }));
+
+        Exchange::GatewayContext ctx;
+        ctx.appId = "test.app";
+        string result;
+        plugin.HandleAppGatewayRequest(ctx, "SpeechSynthesis.speak", payload, result);
+        return captured;
+    // Sends SpeechSynthesis.speak and expects a bad request without reaching the TTS interface.
+    void ExpectRejected(const string& payload)
+    {
+        EXPECT_CALL(mockTTS, SpeakWithUtterance(_, _, _, _, _)).Times(0);
+
+        Exchange::GatewayContext ctx;
+        ctx.appId = "test.app";
+        string result;
+        EXPECT_EQ(Core::ERROR_BAD_REQUEST, plugin.HandleAppGatewayRequest(ctx, "SpeechSynthesis.speak", payload, result));
+    }
+};
+
+TEST_F(TTSSpeakRangeTest, AGC_L1_TTS_VolumeBoundsAccepted)
+{
+    EXPECT_DOUBLE_EQ(0.0, Speak(R"({"text":"hi","volume":0})").volume);
+    EXPECT_DOUBLE_EQ(1.0, Speak(R"({"text":"hi","volume":1})").volume);
+    EXPECT_DOUBLE_EQ(0.8, Speak(R"({"text":"hi","volume":0.8})").volume);
+}
+
+TEST_F(TTSSpeakRangeTest, AGC_L1_TTS_OutOfRangeRejected)
+{
+    ExpectRejected(R"({"text":"hi","volume":1.01})");
+    ExpectRejected(R"({"text":"hi","volume":-0.1})");
+    ExpectRejected(R"({"text":"hi","rate":0.09})");
+    ExpectRejected(R"({"text":"hi","pitch":2.5})");
+}
+
+TEST_F(TTSSpeakRangeTest, AGC_L1_TTS_NonNumericRejected)
+{
+    ExpectRejected(R"({"text":"hi","volume":"0.5"})");
+    ExpectRejected(R"({"text":"hi","volume":"0.5junk"})");
+    ExpectRejected(R"({"text":"hi","rate":true})");
+}
+
+TEST_F(TTSSpeakRangeTest, AGC_L1_TTS_RateAndPitchBounds)
+{
+    EXPECT_DOUBLE_EQ(0.1, Speak(R"({"text":"hi","rate":0.1})").rate);
+    EXPECT_DOUBLE_EQ(10.0, Speak(R"({"text":"hi","rate":10})").rate);
+    EXPECT_DOUBLE_EQ(0.0, Speak(R"({"text":"hi","pitch":0})").pitch);
+    EXPECT_DOUBLE_EQ(2.0, Speak(R"({"text":"hi","pitch":2})").pitch);
+}
+
+TEST_F(TTSSpeakRangeTest, AGC_L1_TTS_OmittedFieldsKeepDefaults)
+{
+    const auto utterance = Speak(R"({"text":"hi"})");
+    EXPECT_DOUBLE_EQ(-1.0, utterance.volume);
+    EXPECT_DOUBLE_EQ(-1.0, utterance.rate);
+    EXPECT_DOUBLE_EQ(-1.0, utterance.pitch);
+}
+
+TEST_F(TTSSpeakRangeTest, AGC_L1_TTS_OptionsVolumeApplied)
+{
+    EXPECT_DOUBLE_EQ(0.5, Speak(R"({"text":"hi","options":{"volume":0.5}})").volume);
 }
 
 } // namespace

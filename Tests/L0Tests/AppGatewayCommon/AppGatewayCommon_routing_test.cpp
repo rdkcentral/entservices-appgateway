@@ -1061,3 +1061,18 @@ uint32_t Test_HandleRequest_TextToSpeechSpeak_CaseInsensitive()
     ExpectEqU32(tr, rc, ERROR_UNAVAILABLE, "TEXTTOSPEECH.SPEAK (uppercase) routes same as texttospeech.speak");
     return tr.failures;
 }
+
+// SpeechSynthesis.speak with an out-of-range volume is rejected before the TTS interface is needed.
+uint32_t Test_HandleRequest_TextToSpeechSpeak_OutOfRangeVolumeRejected()
+{
+    TestResult tr;
+    PluginAndService& ps = SharedFixture::instance().ps();
+
+    QIGuard<Exchange::IAppGatewayRequestHandler> handler(ps.plugin);
+    std::string result;
+    Exchange::GatewayContext ctx = DefaultContext();
+
+    const uint32_t rc = handler->HandleAppGatewayRequest(ctx, "SpeechSynthesis.speak", R"({"text":"Hello","volume":5})", result);
+    ExpectEqU32(tr, rc, ERROR_BAD_REQUEST, "SpeechSynthesis.speak with out-of-range volume returns bad request");
+    return tr.failures;
+}
