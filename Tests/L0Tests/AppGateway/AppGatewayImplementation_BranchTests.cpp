@@ -99,7 +99,6 @@ struct AppManagersMarkerGuard {
 };
 
 static AppManagersMarkerGuard gAppManagersMarker;
-}
 
 // Lightweight IStringIterator for Configure(paths)
 class SimpleStringIterator : public WPEFramework::Exchange::IAppGatewayResolver::IStringIterator {
