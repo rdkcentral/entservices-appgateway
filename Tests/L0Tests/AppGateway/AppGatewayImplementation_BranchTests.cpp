@@ -82,6 +82,24 @@ static bool WriteTextFile(const std::string& path, const std::string& content)
     return true;
 }
 
+// ConfigUtils::useAppManagers() is evaluated once per process, so the App Managers marker must exist before any test runs.
+// The focus-gate tests expect App Managers to be enabled.
+#ifndef RDKAPPMANAGERS_PATH
+#define RDKAPPMANAGERS_PATH "/tmp/ai2managers"
+#endif
+struct AppManagersMarkerGuard {
+    AppManagersMarkerGuard()
+    {
+        std::ofstream(RDKAPPMANAGERS_PATH, std::ios::out | std::ios::trunc).close();
+    }
+    ~AppManagersMarkerGuard()
+    {
+        ::unlink(RDKAPPMANAGERS_PATH);
+    }
+};
+
+static AppManagersMarkerGuard gAppManagersMarker;
+
 // Lightweight IStringIterator for Configure(paths)
 class SimpleStringIterator : public WPEFramework::Exchange::IAppGatewayResolver::IStringIterator {
 public:

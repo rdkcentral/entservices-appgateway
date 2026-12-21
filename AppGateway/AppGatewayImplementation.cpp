@@ -510,10 +510,12 @@ if (Core::ERROR_NONE != checkResult) {
                 }
             }
 
-            if (IsFocusSensitiveMethod(method)) {
-                const Core::hresult policyResult = CheckFocusPolicy(context, method, resolution);
-                if (policyResult != Core::ERROR_NONE) {
-                    return policyResult;
+            if (ConfigUtils::useAppManagers()) {
+                if (IsFocusSensitiveMethod(method)) {
+                    const Core::hresult policyResult = CheckFocusPolicy(context, method, resolution);
+                    if (policyResult != Core::ERROR_NONE) {
+                        return policyResult;
+                    }
                 }
             }
 

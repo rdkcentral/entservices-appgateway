@@ -1517,12 +1517,29 @@ Core::hresult AppGatewayCommon::SpeechSynthesisSpeak(const Exchange::GatewayCont
             return avOutputDelegate->GetDolbyAtmosExperience(result);
         }
 
+        // Audio volume and mute are TV only. If the device class cannot be read, the
+        // request is not rejected, so that a TV is never blocked.
+        static bool RejectNonTvDevice(const std::shared_ptr<SystemDelegate>& systemDelegate, string& result)
+        {
+            std::string deviceClass;
+            if (!systemDelegate || (Core::ERROR_NONE != systemDelegate->GetDeviceClass(deviceClass)) || ("\"tv\"" == deviceClass)) {
+                return false;
+            }
+
+            result = ErrorUtils::GetCustomFireboltError(FIREBOLT_ERROR_WRONG_DEVICE_CLASS, "Wrong device class");
+            return true;
+        }
+
         Core::hresult AppGatewayCommon::GetAudioVolume(const string& payload, string &result)
         {
             LOGINFO("GetAudioVolume AppGatewayCommon");
             auto delegate = GetDelegateSafe();
             if (!delegate) {
                 result.clear();
+                return Core::ERROR_UNAVAILABLE;
+            }
+
+            if (RejectNonTvDevice(delegate->getSystemDelegate(), result)) {
                 return Core::ERROR_UNAVAILABLE;
             }
 
@@ -1550,6 +1567,10 @@ Core::hresult AppGatewayCommon::SpeechSynthesisSpeak(const Exchange::GatewayCont
             auto delegate = GetDelegateSafe();
             if (!delegate) {
                 result.clear();
+                return Core::ERROR_UNAVAILABLE;
+            }
+
+            if (RejectNonTvDevice(delegate->getSystemDelegate(), result)) {
                 return Core::ERROR_UNAVAILABLE;
             }
 

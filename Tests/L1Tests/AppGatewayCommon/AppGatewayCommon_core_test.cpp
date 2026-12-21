@@ -31,6 +31,7 @@
 
 AGW_DEFINE_TELEMETRY_CLIENT(AGW_PLUGIN_APPGATEWAYCOMMON)
 
+#include "MockTextToSpeech.h"
 #include "ServiceMock.h"
 #include "ThunderPortability.h"
 #include "WorkerPoolImplementation.h"
@@ -429,6 +430,102 @@ TEST_F(AppGatewayCommonTest, AGC_L1_017_CaseInsensitiveRouting_UnknownAndKnown)
     result.clear();
     // With null delegate the top-level guard fires before routing, so unknown methods also return ERROR_UNAVAILABLE
     EXPECT_EQ(Core::ERROR_UNAVAILABLE, plugin.HandleAppGatewayRequest(ctx, "Not.A.Method", "{}", result));
+}
+
+/* ---------- SpeechSynthesis.speak utterance parsing ---------- */
+
+class SpeechSynthesisSpeakTest : public ::testing::Test {
+protected:
+    Core::Sink<AppGatewayCommon> plugin;
+    NiceMock<ServiceMock> service;
+    NiceMock<MockTextToSpeech> mockTTS;
+
+    // Captures the utterance handed to the TTS engine and reports success.
+    Exchange::ITextToSpeech::SpeechUtterance capturedUtterance;
+    uint32_t speakCalls = 0;
+
+    void SetUp() override
+    {
+        ON_CALL(service, QueryInterfaceByCallsign(_, _))
+            .WillByDefault(Return(nullptr));
+        ON_CALL(service, QueryInterfaceByCallsign(Exchange::ITextToSpeech::ID, ::testing::StrEq("org.rdk.TextToSpeech")))
+            .WillByDefault(::testing::Invoke([this](uint32_t, const string&) -> void* {
+                mockTTS.AddRef();
+                return static_cast<Exchange::ITextToSpeech*>(&mockTTS);
+            }));
+        EXPECT_CALL(service, AddRef()).Times(AnyNumber());
+        EXPECT_CALL(service, Release()).Times(AnyNumber()).WillRepeatedly(Return(Core::ERROR_NONE));
+        EXPECT_CALL(mockTTS, Register(_)).Times(AnyNumber()).WillRepeatedly(Return(Core::ERROR_NONE));
+        EXPECT_CALL(mockTTS, Unregister(_)).Times(AnyNumber()).WillRepeatedly(Return(Core::ERROR_NONE));
+        ON_CALL(mockTTS, SpeakWithUtterance(_, _, _, _, _))
+            .WillByDefault(::testing::Invoke([this](const string&, const Exchange::ITextToSpeech::SpeechUtterance& utterance,
+                                                    const string&, uint32_t& speechid, Exchange::ITextToSpeech::TTSErrorDetail& status) {
+                ++speakCalls;
+                capturedUtterance = utterance;
+                speechid = 7;
+                status = Exchange::ITextToSpeech::TTS_OK;
+                return Core::ERROR_NONE;
+            }));
+
+        const string response = plugin.Initialize(&service);
+        ASSERT_TRUE(response.empty());
+    }
+
+    void TearDown() override
+    {
+        plugin.Deinitialize(&service);
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    }
+
+    uint32_t Speak(const std::string& payload, std::string& result)
+    {
+        return plugin.SpeechSynthesisSpeak(MakeContext(), payload, result);
+    }
+};
+
+TEST_F(SpeechSynthesisSpeakTest, AGC_L1_018_Speak_DecimalNumericFieldsParsedExactly)
+{
+    std::string result;
+    EXPECT_EQ(Core::ERROR_NONE, Speak(R"({"text":"hi","lang":"en-US","volume":0.9,"rate":0.2,"pitch":0.7})", result));
+    EXPECT_EQ(1u, speakCalls);
+    EXPECT_DOUBLE_EQ(0.9, capturedUtterance.volume);
+    EXPECT_DOUBLE_EQ(0.2, capturedUtterance.rate);
+    EXPECT_DOUBLE_EQ(0.7, capturedUtterance.pitch);
+    EXPECT_EQ("en-US", capturedUtterance.language);
+}
+
+TEST_F(SpeechSynthesisSpeakTest, AGC_L1_019_Speak_EmptyVoiceIgnoredAndNonEmptyVoiceApplied)
+{
+    std::string result;
+    EXPECT_EQ(Core::ERROR_NONE, Speak(R"({"text":"hi","voice":""})", result));
+    EXPECT_TRUE(capturedUtterance.voice.empty());
+
+    EXPECT_EQ(Core::ERROR_NONE, Speak(R"({"text":"hi","voice":"Samantha"})", result));
+    EXPECT_EQ("Samantha", capturedUtterance.voice);
+    EXPECT_EQ(2u, speakCalls);
+}
+
+TEST_F(SpeechSynthesisSpeakTest, AGC_L1_020_Speak_OptionsObjectIgnored)
+{
+    std::string result;
+    EXPECT_EQ(Core::ERROR_NONE, Speak(R"({"text":"hi","options":{"voice":"Samantha","volume":0.5}})", result));
+    EXPECT_TRUE(capturedUtterance.voice.empty());
+    EXPECT_DOUBLE_EQ(-1.0, capturedUtterance.volume);
+}
+
+TEST_F(SpeechSynthesisSpeakTest, AGC_L1_021_Speak_NonNumericValueRejectedBeforeEngine)
+{
+    std::string result;
+    EXPECT_EQ(Core::ERROR_BAD_REQUEST, Speak(R"({"text":"hi","pitch":"high"})", result));
+    EXPECT_EQ(0u, speakCalls);
+}
+
+TEST_F(SpeechSynthesisSpeakTest, AGC_L1_022_Speak_LargeNumericValueNotRangeChecked)
+{
+    std::string result;
+    EXPECT_EQ(Core::ERROR_NONE, Speak(R"({"text":"hi","pitch":100})", result));
+    EXPECT_EQ(1u, speakCalls);
+    EXPECT_DOUBLE_EQ(100.0, capturedUtterance.pitch);
 }
 
 } // namespace
