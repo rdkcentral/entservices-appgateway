@@ -47,7 +47,7 @@ public:
         Config(Config &&) = delete;
         Config &operator=(Config &&) = delete;
 
-        Config(const std::string socketAddress = DEFAULT_SOCKET_ADDRESS)
+        Config(const std::string& socketAddress = DEFAULT_SOCKET_ADDRESS)
             : Core::JSON::Container(), Connector(socketAddress)
         {
             Add(_T("connector"), &Connector);

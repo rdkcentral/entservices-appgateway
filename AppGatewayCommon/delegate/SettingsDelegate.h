@@ -50,7 +50,7 @@ class SettingsDelegate {
             videoOutputDelegate = nullptr;
         }
 
-        void HandleAppEventNotifier(Exchange::IAppNotificationHandler::IEmitter *cb, const string event,
+        void HandleAppEventNotifier(Exchange::IAppNotificationHandler::IEmitter *cb, const string& event,
                                     const bool listen) {
             bool registrationError = false;
             std::vector<std::shared_ptr<BaseEventDelegate>> delegates;

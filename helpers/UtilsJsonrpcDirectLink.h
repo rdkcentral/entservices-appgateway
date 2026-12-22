@@ -166,7 +166,7 @@ namespace WPEFramework
             }
         };
 
-        inline std::shared_ptr<Utils::JSONRPCDirectLink> GetThunderControllerClient(PluginHost::IShell *service, std::string callsign="")
+        inline std::shared_ptr<Utils::JSONRPCDirectLink> GetThunderControllerClient(PluginHost::IShell *service, const std::string& callsign = {})
         {
             static std::string sThunderSecurityToken("");
             static bool sThunderSecurityTokenAcquired(false);

@@ -791,9 +791,10 @@ private:
                 _displaySettingsRpc = ::Utils::getThunderControllerClient(DISPLAYSETTINGS_CALLSIGN, CALLSIGN_CALLER_APPGATEWAY_VIDEOOUTPUT);
             }
 
-            if (nullptr != _displaySettingsRpc) {
+            const auto displaySettingsRpc = _displaySettingsRpc;
+            if (nullptr != displaySettingsRpc) {
                 if (false == isResolutionChangedSubscribed()) {
-                    const uint32_t status = _displaySettingsRpc->Subscribe<Core::JSON::VariantContainer>(
+                    const uint32_t status = displaySettingsRpc->Subscribe<Core::JSON::VariantContainer>(
                         VIDEOOUTPUT_SUBSCRIBE_TIMEOUT_MS,
                         _T("resolutionChanged"),
                         &VideoOutputDelegate::OnResolutionChanged,
@@ -807,7 +808,7 @@ private:
                 }
 
                 if (false == isConnectedVideoDisplaysUpdatedSubscribed()) {
-                    const uint32_t status = _displaySettingsRpc->Subscribe<Core::JSON::VariantContainer>(
+                    const uint32_t status = displaySettingsRpc->Subscribe<Core::JSON::VariantContainer>(
                         VIDEOOUTPUT_SUBSCRIBE_TIMEOUT_MS,
                         _T("connectedVideoDisplaysUpdated"),
                         &VideoOutputDelegate::OnConnectedVideoDisplaysUpdated,
