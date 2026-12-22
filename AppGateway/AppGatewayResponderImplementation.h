@@ -177,7 +177,7 @@ class AppIdRegistry{
             const uint32_t requestId,
             const uint32_t connectionId);
 
-        void ReturnMessageInSocket(const uint32_t connectionId, const int requestId, const string payload);
+        void ReturnMessageInSocket(const uint32_t connectionId, const int requestId, const string& payload);
 
         bool DispatchResponseToConnectionIfNotPaused(const uint32_t connectionId, const uint32_t requestId, const string& result);
         bool DispatchNotificationToConnectionIfNotPaused(const uint32_t connectionId, const string& designator, const string& payload);

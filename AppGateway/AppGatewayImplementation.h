@@ -61,7 +61,7 @@ namespace Plugin {
 
         Core::hresult HandleEvent(const Context &context, const string &alias, const string &event, const string &origin,  const bool listen);
                 
-        void ReturnMessageInSocket(const Context& context, const string payload ) {
+        void ReturnMessageInSocket(const Context& context, const string& payload) {
             Core::SafeSyncType<Core::CriticalSection> lock(mAppGatewayResponderLock);
             if (nullptr == mAppGatewayResponder) {
                 mAppGatewayResponder = mService->QueryInterface<Exchange::IAppGatewayResponder>();

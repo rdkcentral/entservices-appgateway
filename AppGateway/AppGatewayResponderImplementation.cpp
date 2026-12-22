@@ -471,7 +471,7 @@ namespace WPEFramework
         }
 
         void AppGatewayResponderImplementation::ReturnMessageInSocket(const uint32_t connectionId, 
-                                                    const int requestId, const string payload ) {
+                                const int requestId, const string& payload) {
             if (mEnhancedLoggingEnabled || !mDebugDisabledConnectionsRegistry.IsDebugDisabled(connectionId)) {
                 if (mEnhancedLoggingEnabled) {
                     LOGDBG("<--[[a-%d-%d]] payload=%s", connectionId, requestId, payload.c_str());
