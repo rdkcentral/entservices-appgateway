@@ -483,7 +483,7 @@ if (Core::ERROR_NONE != checkResult) {
 
             std::string permissionGroup;
             if (mResolverPtr->HasPermissionGroup(method, permissionGroup)) {
-                LOGTRACE("Method '%s' requires permission group '%s'", method.c_str(), permissionGroup.c_str());
+                LOGINFO("Method '%s' requires permission group '%s'", method.c_str(), permissionGroup.c_str());
                 ScopedInterface<Exchange::IAppGatewayAuthenticator> authenticator(
                     mService,
                     GATEWAY_AUTHENTICATOR_CALLSIGN);
