@@ -53,6 +53,7 @@ find_package(${NAMESPACE}Plugins REQUIRED)
 find_package(${NAMESPACE}Definitions REQUIRED)
 find_package(CompileSettingsDebug CONFIG REQUIRED)
 find_library(NMPROXY_LIB NAMES ${NAMESPACE}NetworkManagerProxy PATHS ${CMAKE_SYSROOT}/usr/lib/wpeframework/proxystubs)
+find_package(${NAMESPACE}Helpers CONFIG REQUIRED)
 
 add_library(${MODULE_NAME} SHARED
         AppGatewayCommon.cpp
@@ -76,7 +77,8 @@ target_link_libraries(${MODULE_NAME}
         CompileSettingsDebug::CompileSettingsDebug
         ${NAMESPACE}Plugins::${NAMESPACE}Plugins
         ${NAMESPACE}Definitions::${NAMESPACE}Definitions
-        uuid)
+        uuid
+        PUBLIC ${NAMESPACE}::${NAMESPACE}Helpers)
 
 # To error any missing links (skip for L2 test builds: -Wl,-z,defs embeds libgcov.a
 # statically, preventing __gcov_* symbol sharing and breaking coverage data collection)

@@ -166,4 +166,16 @@ cd ../../
 cp -r /usr/include/gstreamer-1.0/gst /usr/include/glib-2.0/* /usr/lib/x86_64-linux-gnu/glib-2.0/include/* /usr/local/include/trower-base64/base64.h .
 cp -v $GITHUB_WORKSPACE/networkmanager/interface/INetworkManager.h $GITHUB_WORKSPACE/install/usr/include/WPEFramework/interfaces/
 
+#############################
+# Build entservices-helpers
+echo "======================================================================================"
+echo "building entservices-helpers"
+cd $GITHUB_WORKSPACE
+git clone --branch topic/RDKEMW-27579 https://github.com/rdkcentral/entservices-helpers.git
+cmake -G Ninja -S entservices-helpers -B build/entservices-helpers \
+    -DCMAKE_INSTALL_PREFIX="$GITHUB_WORKSPACE/install/usr" \
+    -DCMAKE_MODULE_PATH="$GITHUB_WORKSPACE/install/tools/cmake"
+
+cmake --build build/entservices-helpers --target install
+
 ls -la ${GITHUB_WORKSPACE}
