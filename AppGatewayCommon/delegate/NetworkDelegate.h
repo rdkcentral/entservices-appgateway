@@ -309,9 +309,9 @@ private:
                 });
         }
 
-        void onInternetStatusChange(const Exchange::INetworkManager::InternetStatus prevState, const Exchange::INetworkManager::InternetStatus currState, const string& interface)
+        void onInternetStatusChange(const Exchange::INetworkManager::InternetStatus prevState, const Exchange::INetworkManager::InternetStatus currState, const string& interface, const string& reason) override
         {
-            LOGINFO("onInternetStatusChange: prevState=%d, currState=%d, interface=%s", prevState, currState, interface.c_str());
+            LOGINFO("onInternetStatusChange: prevState=%d, currState=%d, interface=%s, reason=%s", prevState, currState, interface.c_str(), reason.c_str());
 
             // Map internet status to readable strings
             auto statusToString = [](Exchange::INetworkManager::InternetStatus status) -> string {

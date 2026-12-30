@@ -579,7 +579,8 @@ TEST_F(NetworkNotificationTest, AGC_L1_161_NetworkNotification_onInternetStatusC
     capturedNotification->onInternetStatusChange(
         Exchange::INetworkManager::INTERNET_NOT_AVAILABLE,
         Exchange::INetworkManager::INTERNET_FULLY_CONNECTED,
-        "eth0"
+        "eth0",
+        ""
     );
 
     std::this_thread::sleep_for(std::chrono::milliseconds(25));
