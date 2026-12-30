@@ -29,6 +29,10 @@ env:
   THUNDER_COMMIT_SHA: "2c0fcc5529e7da734be558ca6efa05d934dcce31"
   INTERFACES_REF: "develop"
   NETWORKMANAGER_REF: "develop"
+  # NetworkManagerMock.h is consumed from entservices-testframework. This ref must
+  # track the INetworkManager.h API of NETWORKMANAGER_REF (e.g. 4-arg
+  # IsConnectedToInternet, PingAsync/TraceAsync, StartWiFiScan(frequencies, ssids)).
+  TESTFRAMEWORK_REF: "topic/coverity"
   AUTOMATICS_UNAME: ${{ secrets.AUTOMATICS_UNAME }}
   AUTOMATICS_PASSCODE: ${{ secrets.AUTOMATICS_PASSCODE }}
 
@@ -455,6 +459,34 @@ jobs:
           test -s "$dst_dir/INetworkManager.h"
           head -n 5 "$dst_dir/INetworkManager.h" || true
 
+      - name: Checkout entservices-testframework
+        uses: actions/checkout@v3
+        with:
+          repository: rdkcentral/entservices-testframework
+          path: entservices-testframework
+          ref: ${{env.TESTFRAMEWORK_REF}}
+
+      - name: Stage NetworkManagerMock.h from entservices-testframework
+        # Only this header is exposed (isolated include dir) because the testframework
+        # mocks folder also ships headers with the same names as Tests/mocks
+        # (Telemetry.h, LifecycleManagerMock.h, WorkerPoolImplementation.h, ...).
+        run: |
+          set -euo pipefail
+
+          src="$GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/NetworkManagerMock.h"
+          dst_dir="$GITHUB_WORKSPACE/build/testframework-mocks"
+          mkdir -p "$dst_dir"
+          cp -f "$src" "$dst_dir/NetworkManagerMock.h"
+          echo "TESTFRAMEWORK_MOCKS_INC=$dst_dir" >> "$GITHUB_ENV"
+
+          # Fail fast with a clear message if the testframework mock does not match
+          # the networkmanager interface staged above.
+          if ! grep -q "IsConnectedToInternet,.*string& reason" "$dst_dir/NetworkManagerMock.h"; then
+            echo "ERROR: testframework NetworkManagerMock.h lacks the 'reason' argument of IsConnectedToInternet required by networkmanager ${NETWORKMANAGER_REF}"
+            exit 1
+          fi
+          grep -n "IsConnectedToInternet\|PingAsync\|TraceAsync\|StartWiFiScan" "$dst_dir/NetworkManagerMock.h"
+
       - name: Build AppGateway L1 tests (Tests/L1Tests only; NO install; coverage enabled)
         # Script parity: configure/build ONLY Tests/L1Tests and avoid install-time /etc writes.
         run: |
@@ -463,6 +495,9 @@ jobs:
           export COVERAGE_C_FLAGS="-O0 -g --coverage -fprofile-arcs -ftest-coverage"
           export COVERAGE_CXX_FLAGS="-O0 -g --coverage -fprofile-arcs -ftest-coverage"
           export COVERAGE_LINKER_FLAGS="--coverage"
+
+          # NetworkManagerMock.h comes from entservices-testframework (staged above).
+          TESTFRAMEWORK_MOCKS_FLAGS="-I${TESTFRAMEWORK_MOCKS_INC}"
 
           # Optional compile-time debug macro (opt-in).
           # When enabled, code/tests may use:
@@ -505,7 +540,7 @@ jobs:
             -DPLUGIN_APPNOTIFICATIONS=ON \
             -DPLUGIN_APPACTIONS=ON \
             -DCMAKE_C_FLAGS="${COVERAGE_C_FLAGS} ${EXTRA_DEBUG_DEFS}" \
-            -DCMAKE_CXX_FLAGS="${COVERAGE_CXX_FLAGS} ${EXTRA_DEBUG_DEFS}" \
+            -DCMAKE_CXX_FLAGS="${COVERAGE_CXX_FLAGS} ${EXTRA_DEBUG_DEFS} ${TESTFRAMEWORK_MOCKS_FLAGS}" \
             -DCMAKE_EXE_LINKER_FLAGS="${COVERAGE_LINKER_FLAGS}" \
             -DCMAKE_SHARED_LINKER_FLAGS="${COVERAGE_LINKER_FLAGS}" \
             -DCMAKE_VERBOSE_MAKEFILE=ON
@@ -550,7 +585,7 @@ jobs:
           cp -f "$GITHUB_WORKSPACE/Tests/mocks/MockInterfaceDetailsIterator.h" "$GITHUB_WORKSPACE/install/usr/include/Tests/mocks/MockInterfaceDetailsIterator.h"
           cp -f "$GITHUB_WORKSPACE/Tests/mocks/MockTextToSpeech.h" "$GITHUB_WORKSPACE/install/usr/include/Tests/mocks/MockTextToSpeech.h"
           cp -f "$GITHUB_WORKSPACE/Tests/mocks/MockJSONRPCDirectLink.h" "$GITHUB_WORKSPACE/install/usr/include/Tests/mocks/MockJSONRPCDirectLink.h"
-          cp -f "$GITHUB_WORKSPACE/Tests/mocks/NetworkManagerMock.h" "$GITHUB_WORKSPACE/install/usr/include/Tests/mocks/NetworkManagerMock.h"
+          cp -f "$GITHUB_WORKSPACE/entservices-testframework/Tests/mocks/NetworkManagerMock.h" "$GITHUB_WORKSPACE/install/usr/include/Tests/mocks/NetworkManagerMock.h"
           cp -f "$GITHUB_WORKSPACE/Tests/mocks/LifecycleManagerMock.h" "$GITHUB_WORKSPACE/install/usr/include/Tests/mocks/LifecycleManagerMock.h"
           cp -f "$GITHUB_WORKSPACE/Tests/mocks/WindowManagerMock.h" "$GITHUB_WORKSPACE/install/usr/include/Tests/mocks/WindowManagerMock.h"
           cp -f "$GITHUB_WORKSPACE/Tests/mocks/UserSettingMock.h" "$GITHUB_WORKSPACE/install/usr/include/Tests/mocks/UserSettingMock.h"
@@ -792,6 +827,7 @@ jobs:
             '*/install/usr/include/*' \
             '*/Tests/headers/*' \
             '*/Tests/mocks/*' \
+            '*/build/testframework-mocks/*' \
             '*/Tests/L1Tests/tests/*' \
             '*/Tests/L1Tests/AppGatewayCommon/*' \
             '*/Thunder/*' \
