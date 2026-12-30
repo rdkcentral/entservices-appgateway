@@ -54,6 +54,7 @@ public:
     const bool focus,
     const string& capabilities),
     (override));
+    MOCK_METHOD(WPEFramework::Core::hresult, CloseDisplay, (const string& clientId), (override));
     MOCK_METHOD(WPEFramework::Core::hresult, GetApps, (IRDKWindowManager::IStringIterator*& appsIds), (const, override));
     MOCK_METHOD(WPEFramework::Core::hresult, GetFocused, (string& client), (const, override));
     MOCK_METHOD(WPEFramework::Core::hresult, ShowSplashScreen, (const bool show), (override));
