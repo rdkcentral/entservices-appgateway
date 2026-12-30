@@ -279,7 +279,7 @@ private:
         // Recomputes "any interface connected" instead of trusting just this one
         // interface's new state, e.g. eth0 going down shouldn't report false if
         // wlan0 is still up.
-        void onInterfaceStateChange(const Exchange::INetworkManager::InterfaceState state, const string interface) override
+        void onInterfaceStateChange(const Exchange::INetworkManager::InterfaceState state, const string& interface) override
         {
             LOGDBG("onInterfaceStateChange: state=%d, interface=%s", state, interface.c_str());
 
@@ -309,9 +309,9 @@ private:
                 });
         }
 
-        void onInternetStatusChange(const Exchange::INetworkManager::InternetStatus prevState, const Exchange::INetworkManager::InternetStatus currState, const string interface)
+        void onInternetStatusChange(const Exchange::INetworkManager::InternetStatus prevState, const Exchange::INetworkManager::InternetStatus currState, const string& interface, const string& reason) override
         {
-            LOGINFO("onInternetStatusChange: prevState=%d, currState=%d, interface=%s", prevState, currState, interface.c_str());
+            LOGINFO("onInternetStatusChange: prevState=%d, currState=%d, interface=%s, reason=%s", prevState, currState, interface.c_str(), reason.c_str());
 
             // Map internet status to readable strings
             auto statusToString = [](Exchange::INetworkManager::InternetStatus status) -> string {
