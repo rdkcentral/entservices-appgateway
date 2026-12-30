@@ -497,7 +497,9 @@ jobs:
           export COVERAGE_LINKER_FLAGS="--coverage"
 
           # NetworkManagerMock.h comes from entservices-testframework (staged above).
-          TESTFRAMEWORK_MOCKS_FLAGS="-I${TESTFRAMEWORK_MOCKS_INC}"
+          # -iquote (not -I): quoted includes search -iquote dirs before every -I dir,
+          # including the target's Tests/mocks, so the staged mock always wins.
+          TESTFRAMEWORK_MOCKS_FLAGS="-iquote ${TESTFRAMEWORK_MOCKS_INC}"
 
           # Optional compile-time debug macro (opt-in).
           # When enabled, code/tests may use:

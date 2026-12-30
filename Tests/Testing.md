@@ -65,7 +65,7 @@ All mocks are GTest/GMock-based header files. They are shared across L0, L1, and
 | `DispatcherMock.h` | `PluginHost::IDispatcher` | AppGateway, AppActions tests |
 | `TelemetryMock.h` | `Exchange::IAppGatewayTelemetry` | AppGateway telemetry tests |
 | `UserSettingMock.h` | `Exchange::IUserSettings` (Thunder UserSettings plugin) | AppGatewayCommon user settings tests |
-| `NetworkManagerMock.h` | `Exchange::INetworkManager` (Thunder NetworkManager plugin) | AppGatewayCommon network tests |
+| `NetworkManagerMock.h` | `Exchange::INetworkManager` (Thunder NetworkManager plugin). Not in this folder: L1 CI uses `Tests/mocks/NetworkManagerMock.h` from `entservices-testframework` (`TESTFRAMEWORK_REF` in `L1-tests.yml`) | AppGatewayCommon network tests |
 | `LifecycleManagerMock.h` | Lifecycle management interface | AppGatewayCommon lifecycle tests |
 | `WindowManagerMock.h` | Window manager interface | AppGatewayCommon display tests |
 | `MockTextToSpeech.h` | TTS interface | AppGatewayCommon TTS tests |
