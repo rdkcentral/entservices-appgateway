@@ -36,6 +36,8 @@ git clone --branch develop https://github.com/rdkcentral/entservices-apis.git
 git clone --branch 2.1.7 https://github.com/rdkcentral/entservices-testframework.git
 
 git clone --branch main https://github.com/rdkcentral/networkmanager.git
+# Pin to the commit used by the meta layer
+git -C networkmanager checkout 5f539972ff0ee709549610c09b792ef22729f134
 
 ############################
 # Build Thunder-Tools

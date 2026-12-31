@@ -431,7 +431,7 @@ jobs:
           set -euo pipefail
           dst_dir="$GITHUB_WORKSPACE/install/usr/include/WPEFramework/interfaces"
           mkdir -p "$dst_dir"
-          url="https://raw.githubusercontent.com/rdkcentral/networkmanager/develop/interface/INetworkManager.h"
+          url="https://raw.githubusercontent.com/rdkcentral/networkmanager/5f539972ff0ee709549610c09b792ef22729f134/interface/INetworkManager.h"
           curl -fsSL "$url" -o "$dst_dir/INetworkManager.h"
 
       - name: Detect framework namespace and package dirs

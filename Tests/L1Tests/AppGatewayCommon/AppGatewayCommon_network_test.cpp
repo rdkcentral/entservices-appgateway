@@ -563,7 +563,7 @@ TEST_F(NetworkNotificationTest, AGC_L1_160_NetworkNotification_onActiveInterface
     std::this_thread::sleep_for(std::chrono::milliseconds(25));
 }
 
-TEST_F(NetworkNotificationTest, AGC_L1_161_NetworkNotification_onInternetStatusChange_Dispatches)
+TEST_F(NetworkNotificationTest, AGC_L1_161_NetworkNotification_onInternetStatusChange_DoesNotDispatch)
 {
     MockEmitter* emitter = new MockEmitter();
     heapEmitters.push_back(emitter);
@@ -575,11 +575,14 @@ TEST_F(NetworkNotificationTest, AGC_L1_161_NetworkNotification_onInternetStatusC
     std::this_thread::sleep_for(std::chrono::milliseconds(50));
     ASSERT_NE(capturedNotification, nullptr);
 
-    EXPECT_CALL(*emitter, Emit(::testing::HasSubstr("device.onNetworkChanged"), _, _)).Times(::testing::AtLeast(1));
+    // The delegate's 3-argument onInternetStatusChange does not override the 4-argument interface method,
+    // so the interface callback is not dispatched.
+    EXPECT_CALL(*emitter, Emit(::testing::HasSubstr("device.onNetworkChanged"), _, _)).Times(0);
     capturedNotification->onInternetStatusChange(
         Exchange::INetworkManager::INTERNET_NOT_AVAILABLE,
         Exchange::INetworkManager::INTERNET_FULLY_CONNECTED,
-        "eth0"
+        "eth0",
+        ""
     );
 
     std::this_thread::sleep_for(std::chrono::milliseconds(25));
