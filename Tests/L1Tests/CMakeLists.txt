@@ -264,7 +264,7 @@ set(APPNOTIFICATIONS_L1TEST_LIB "")
 if(PLUGIN_APPGATEWAY)
     message(STATUS "AppGateway L1 tests: ENABLED (PLUGIN_APPGATEWAY=ON)")
 
-    list(APPEND APPGATEWAY_L1TEST_SRC tests/test_AppGateway.cpp)
+    list(APPEND APPGATEWAY_L1TEST_SRC tests/test_AppGateway.cpp ../../AppGateway/Module.cpp)
 
     list(APPEND APPGATEWAY_L1TEST_INC
         ../../helpers
@@ -294,6 +294,7 @@ if(PLUGIN_APPGATEWAYCOMMON)
         AppGatewayCommon/AppGatewayCommon_display_test.cpp
         AppGatewayCommon/AppGatewayCommon_branding_test.cpp
         AppGatewayCommon/AppGatewayCommon_asyncjobchannel_test.cpp
+        ../../AppGatewayCommon/Module.cpp
     )
 
     list(APPEND APPGATEWAYCOMMON_L1TEST_INC
@@ -312,7 +313,7 @@ endif()
 if(PLUGIN_APPNOTIFICATIONS)
     message(STATUS "AppNotifications L1 tests: ENABLED (PLUGIN_APPNOTIFICATIONS=ON)")
 
-    list(APPEND APPNOTIFICATIONS_L1TEST_SRC tests/test_AppNotifications.cpp)
+    list(APPEND APPNOTIFICATIONS_L1TEST_SRC tests/test_AppNotifications.cpp ../../AppNotifications/Module.cpp)
 
     list(APPEND APPNOTIFICATIONS_L1TEST_INC
         ../../helpers
@@ -334,7 +335,7 @@ set(APPACTIONS_L1TEST_LIB "")
 if(PLUGIN_APPACTIONS)
     message(STATUS "AppActions L1 tests: ENABLED (PLUGIN_APPACTIONS=ON)")
 
-    list(APPEND APPACTIONS_L1TEST_SRC AppActions/AppActions_test.cpp)
+    list(APPEND APPACTIONS_L1TEST_SRC AppActions/AppActions_test.cpp ../../AppActions/Module.cpp)
 
     list(APPEND APPACTIONS_L1TEST_INC
         ../../helpers

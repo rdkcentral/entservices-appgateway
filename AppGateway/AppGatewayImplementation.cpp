@@ -17,6 +17,7 @@
  * limitations under the License.
  **/
 
+#include "Module.h"
 #include <string>
 #include <plugins/JSONRPC.h>
 #include <plugins/IShell.h>

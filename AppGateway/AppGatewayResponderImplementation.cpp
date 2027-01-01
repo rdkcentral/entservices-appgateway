@@ -17,6 +17,7 @@
  * limitations under the License.
  **/
 
+#include "Module.h"
 #include <string>
 #include <plugins/JSONRPC.h>
 #include <plugins/IShell.h>
@@ -34,6 +35,185 @@
 #define APPGATEWAY_SOCKET_ADDRESS "127.0.0.1:3473"
 
 #define DEFAULT_CONFIG_PATH "/etc/app-gateway/resolution.base.json"
+
+namespace WPEFramework {
+namespace LogSanitizer {
+
+constexpr size_t kMaxLogPayloadLength = 200;
+constexpr size_t kMaxJsonDepth = 32;
+
+static const std::array<const char*, 10> kSensitiveJsonKeys = {
+    "sat",
+    "cdnaccesstoken",
+    "accounttoken",
+    "advertising.vcid2",
+    "license",
+    "accesstoken",
+    "access_token",
+    "authorization",
+    "token",
+    "authtoken"
+};
+
+static const std::array<const char*, 22> kSensitiveNeedles = {
+    "\"sat\"",
+    "\\\"sat\\\"",
+    "\"cdnaccesstoken\"",
+    "\\\"cdnaccesstoken\\\"",
+    "\"accounttoken\"",
+    "\\\"accounttoken\\\"",
+    "\"advertising.vcid2\"",
+    "\\\"advertising.vcid2\\\"",
+    "\"license\"",
+    "\\\"license\\\"",
+    "\"accesstoken\"",
+    "\\\"accesstoken\\\"",
+    "\"access_token\"",
+    "\\\"access_token\\\"",
+    "\"authorization\"",
+    "\\\"authorization\\\"",
+    "\"token\"",
+    "\\\"token\\\"",
+    "token=",
+    "\"authtoken\"",
+    "\\\"authtoken\\\"",
+    "bearer "
+};
+
+struct JsonScanState {
+    bool foundSensitive = false;
+    bool foundOversizedString = false;
+};
+
+inline std::string ToLowerCopy(const std::string& input)
+{
+    std::string out = input;
+    for (auto& c : out) {
+        c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    }
+    return out;
+}
+
+inline bool IsSensitiveJsonKey(const std::string& key)
+{
+    const std::string lowered = ToLowerCopy(key);
+    for (const auto* k : kSensitiveJsonKeys) {
+        if (lowered == k) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+inline bool ContainsSensitiveField(const std::string& input)
+{
+    const std::string lowered = ToLowerCopy(input);
+    for (const auto* needle : kSensitiveNeedles) {
+        if (lowered.find(needle) != std::string::npos) {
+            return true;
+        }
+    }
+
+    return false;
+}
+
+inline void ScanJsonVariantForSensitivity(const Core::JSON::Variant& value, const char* key, const size_t depth, JsonScanState& state)
+{
+    if (state.foundOversizedString || depth > kMaxJsonDepth) {
+        return;
+    }
+
+    if (key != nullptr && !state.foundSensitive && IsSensitiveJsonKey(key)) {
+        state.foundSensitive = true;
+    }
+
+    if (key != nullptr && !state.foundOversizedString) {
+        if (std::char_traits<char>::length(key) > kMaxLogPayloadLength) {
+            state.foundOversizedString = true;
+            return;
+        }
+    }
+
+    switch (value.Content()) {
+    case Core::JSON::Variant::type::STRING: {
+        const auto& jsonString = static_cast<const Core::JSON::String&>(value);
+        if (!state.foundOversizedString && jsonString.Value().size() > kMaxLogPayloadLength) {
+            state.foundOversizedString = true;
+        }
+        break;
+    }
+    case Core::JSON::Variant::type::OBJECT: {
+        const Core::JSON::VariantContainer& nested = value.Object();
+        Core::JSON::VariantContainer::Iterator nestedIt = nested.Variants();
+        while (nestedIt.Next()) {
+            ScanJsonVariantForSensitivity(nestedIt.Current(), nestedIt.Label(), depth + 1, state);
+            if (state.foundOversizedString) {
+                return;
+            }
+        }
+        break;
+    }
+    case Core::JSON::Variant::type::ARRAY: {
+        const Core::JSON::ArrayType<Core::JSON::Variant>& arr = value.Array();
+        auto arrIt = arr.Elements();
+        while (arrIt.Next()) {
+            ScanJsonVariantForSensitivity(arrIt.Current(), nullptr, depth + 1, state);
+            if (state.foundOversizedString) {
+                return;
+            }
+        }
+        break;
+    }
+    default:
+        break;
+    }
+}
+
+inline bool HasSensitiveDataInJson(const std::string& input)
+{
+    const bool keySignatureFound = ContainsSensitiveField(input);
+
+    if (input.size() <= kMaxLogPayloadLength) {
+        if (!keySignatureFound) {
+            return false;
+        }
+    }
+
+    Core::JSON::Variant root;
+    if (!root.FromString(input)) {
+        // Signature match in non-JSON payload should still be treated as sensitive.
+        if (keySignatureFound) {
+            return true;
+        }
+
+        // Scalar/raw payloads (for example quoted tokens) may fail object parsing.
+        // Suppress oversized payloads to avoid leaking opaque token values.
+        if (input.size() > kMaxLogPayloadLength) {
+            return true;
+        }
+        return false;
+    }
+
+    JsonScanState state;
+    ScanJsonVariantForSensitivity(root, nullptr, 0, state);
+
+    const bool isSensitive = keySignatureFound || state.foundSensitive || state.foundOversizedString;
+    return isSensitive;
+}
+
+inline std::string RedactSensitiveForLog(const std::string& input, bool& isSensitive)
+{
+    isSensitive = HasSensitiveDataInJson(input);
+    if (isSensitive) {
+        return std::string("payload.length=") + std::to_string(input.size());
+    }
+
+    return input;
+}
+
+} // namespace LogSanitizer
+} // namespace WPEFramework
 
 namespace WPEFramework
 {

@@ -697,3 +697,23 @@ else()
         VERBATIM
     )
 endif()
+
+
+
+
+
+
+
+
+
+
+## Don't know WTF is above
+## Just link Helpers to the targets
+## NAMESPACE is set by find_package
+
+find_package(WPEFramework NAMES WPEFramework Thunder)
+find_package(${NAMESPACE}Helpers CONFIG REQUIRED)
+target_link_libraries(appgateway_l0test PRIVATE ${NAMESPACE}::${NAMESPACE}Helpers)
+target_link_libraries(appnotifications_l0test PRIVATE ${NAMESPACE}::${NAMESPACE}Helpers)
+target_link_libraries(appactions_l0test PRIVATE ${NAMESPACE}::${NAMESPACE}Helpers)
+target_link_libraries(appgatewaycommon_l0test PRIVATE ${NAMESPACE}::${NAMESPACE}Helpers)

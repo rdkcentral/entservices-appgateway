@@ -56,15 +56,6 @@
 #include "UtilsCallsign.h"
 #include "AppGatewayTelemetryMarkers.h"
 
-// Ensure gDefaultLogLevel from utils.h (via UtilsCallsign.h) is considered used
-// by checking the log level at static initialization time
-namespace {
-    static inline bool CheckLogLevelInitialized() {
-        return (gDefaultLogLevel >= FATAL_LEVEL);
-    }
-    static const bool logLevelChecked [[maybe_unused]] = CheckLogLevelInitialized();
-}
-
 namespace WPEFramework {
 namespace Plugin {
 namespace AppGatewayTelemetryHelper {
