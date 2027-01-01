@@ -90,12 +90,12 @@ namespace WPEFramework {
             // Helper methods for System/Device - called by HandleAppGatewayRequest
             Core::hresult GetDeviceMake(string &make /* @out */);
             Core::hresult GetDeviceName(string &name /* @out */);
-            Core::hresult SetDeviceName(const string name /* @in */);
+            Core::hresult SetDeviceName(const string& name /* @in */);
             Core::hresult GetDeviceSku(string &sku /* @out */);
             Core::hresult GetCountryCode(string &countryCode /* @out */);
-            Core::hresult SetCountryCode(const string countryCode /* @in */);
+            Core::hresult SetCountryCode(const string& countryCode /* @in */);
             Core::hresult GetTimeZone(string &timeZone /* @out */);
-            Core::hresult SetTimeZone(const string timeZone /* @in */);
+            Core::hresult SetTimeZone(const string& timeZone /* @in */);
             Core::hresult GetSecondScreenFriendlyName(string &name /* @out */);
             Core::hresult SetName(const string &value /* @in */, string &result /* @out */);
             Core::hresult AddAdditionalInfo(const string &value /* @in */, string &result /* @out */);

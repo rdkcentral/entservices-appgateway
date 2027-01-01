@@ -145,7 +145,7 @@ namespace Utils
     };
 
     // Thunder Plugin Communication
-    inline std::shared_ptr<WPEFramework::JSONRPC::LinkType<WPEFramework::Core::JSON::IElement>> getThunderControllerClient(std::string callsign="", std::string callerUniqueCallsign="")
+    inline std::shared_ptr<WPEFramework::JSONRPC::LinkType<WPEFramework::Core::JSON::IElement>> getThunderControllerClient(const std::string& callsign = {}, const std::string& callerUniqueCallsign = {})
     {
 
         string token;

@@ -722,7 +722,7 @@ Core::hresult AppGatewayCommon::SpeechSynthesisSpeak(const Exchange::GatewayCont
             return systemDelegate->GetDeviceName(name);
         }
 
-        Core::hresult AppGatewayCommon::SetDeviceName(const string name)
+        Core::hresult AppGatewayCommon::SetDeviceName(const string& name)
         {
             auto delegate = GetDelegateSafe();
             if (!delegate)
@@ -755,7 +755,7 @@ Core::hresult AppGatewayCommon::SpeechSynthesisSpeak(const Exchange::GatewayCont
             return systemDelegate->GetCountryCode(countryCode);
         }
 
-        Core::hresult AppGatewayCommon::SetCountryCode(const string countryCode)
+        Core::hresult AppGatewayCommon::SetCountryCode(const string& countryCode)
         {
             auto delegate = GetDelegateSafe();
             if (!delegate)
@@ -777,7 +777,7 @@ Core::hresult AppGatewayCommon::SpeechSynthesisSpeak(const Exchange::GatewayCont
             return systemDelegate->GetTimeZone(timeZone);
         }
 
-        Core::hresult AppGatewayCommon::SetTimeZone(const string timeZone)
+        Core::hresult AppGatewayCommon::SetTimeZone(const string& timeZone)
         {
             auto delegate = GetDelegateSafe();
             if (!delegate)
